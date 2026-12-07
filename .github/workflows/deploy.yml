@@ -18,8 +18,9 @@ jobs:
           port: 65002
           script: |
             set -e
-            cd ~/domains/api.guibrasilmed.com/app
+            cd ~/domains/turnlog-api.guibrasilmed.com/app
             git pull origin main
-            composer2 install --no-dev --optimize-autoloader --no-interaction
+            composer install --no-dev --optimize-autoloader --no-interaction --no-scripts
+            php artisan package:discover --ansi
             php artisan migrate --force
             php artisan optimize
