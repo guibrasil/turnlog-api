@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\AddToCollectionRequest;
+use App\Http\Requests\GetCollectionRequest;
 use App\Http\Resources\CollectionItemResource;
 use App\Models\User;
 use App\Services\CollectionService;
@@ -17,13 +18,19 @@ class CollectionController extends Controller
 {
     public function __construct(private readonly CollectionService $collectionService) {}
 
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(GetCollectionRequest $request): AnonymousResourceCollection
     {
         /** @var User $user */
         $user = $request->user();
 
         return CollectionItemResource::collection(
-            $this->collectionService->getItems($user, $request->integer('page', 1)),
+            $this->collectionService->getItems(
+                user: $user,
+                page: $request->integer('page', 1),
+                sort: $request->validated('sort', 'added_at'),
+                order: $request->validated('order'),
+                q: $request->validated('q'),
+            ),
         );
     }
 
