@@ -48,6 +48,152 @@ describe('GET /collection', function (): void {
     });
 });
 
+// ── index — sort & search ────────────────────────────────────────────────────
+
+describe('GET /collection — sort & search', function (): void {
+    it('defaults to newest-first (added_at desc) with no params', function (): void {
+        $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+        $first = CollectionItem::factory()->create([
+            'collection_id' => $collection->id,
+            'created_at' => now()->subMinute(),
+        ]);
+        $second = CollectionItem::factory()->create(['collection_id' => $collection->id]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/collection')
+            ->assertOk();
+
+        expect($response->json('data.0.id'))->toBe($second->id)
+            ->and($response->json('data.1.id'))->toBe($first->id);
+    });
+
+    it('sorts by artist alphabetically', function (): void {
+        $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+        $releaseC = Release::factory()->create(['artist' => 'Caribou']);
+        $releaseA = Release::factory()->create(['artist' => 'Arca']);
+        $releaseB = Release::factory()->create(['artist' => 'Bicep']);
+        $collection->items()->createMany([
+            ['release_id' => $releaseC->id],
+            ['release_id' => $releaseA->id],
+            ['release_id' => $releaseB->id],
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/collection?sort=artist')
+            ->assertOk();
+
+        expect($response->json('data.0.release.artist'))->toBe('Arca')
+            ->and($response->json('data.1.release.artist'))->toBe('Bicep')
+            ->and($response->json('data.2.release.artist'))->toBe('Caribou');
+    });
+
+    it('sorts by year ascending', function (): void {
+        $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+        $r2000 = Release::factory()->create(['year' => 2000]);
+        $r1990 = Release::factory()->create(['year' => 1990]);
+        $r2010 = Release::factory()->create(['year' => 2010]);
+        $collection->items()->createMany([
+            ['release_id' => $r2000->id],
+            ['release_id' => $r1990->id],
+            ['release_id' => $r2010->id],
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/collection?sort=year&order=asc')
+            ->assertOk();
+
+        expect($response->json('data.0.release.year'))->toBe(1990)
+            ->and($response->json('data.1.release.year'))->toBe(2000)
+            ->and($response->json('data.2.release.year'))->toBe(2010);
+    });
+
+    it('sorts by year descending when order=desc is passed', function (): void {
+        $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+        $r2000 = Release::factory()->create(['year' => 2000]);
+        $r1990 = Release::factory()->create(['year' => 1990]);
+        $collection->items()->createMany([
+            ['release_id' => $r2000->id],
+            ['release_id' => $r1990->id],
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/collection?sort=year&order=desc')
+            ->assertOk();
+
+        expect($response->json('data.0.release.year'))->toBe(2000)
+            ->and($response->json('data.1.release.year'))->toBe(1990);
+    });
+
+    it('filters items by artist matching the search query', function (): void {
+        $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+        $radiohead = Release::factory()->create(['artist' => 'Radiohead', 'title' => 'OK Computer']);
+        $boards = Release::factory()->create(['artist' => 'Boards of Canada', 'title' => 'Music Has the Right']);
+        $collection->items()->createMany([
+            ['release_id' => $radiohead->id],
+            ['release_id' => $boards->id],
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/collection?q=radiohead')
+            ->assertOk();
+
+        expect($response->json('meta.total'))->toBe(1)
+            ->and($response->json('data.0.release.artist'))->toBe('Radiohead');
+    });
+
+    it('filters items by title matching the search query', function (): void {
+        $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+        $ok = Release::factory()->create(['artist' => 'Radiohead', 'title' => 'OK Computer']);
+        $music = Release::factory()->create(['artist' => 'Boards of Canada', 'title' => 'Music Has the Right']);
+        $collection->items()->createMany([
+            ['release_id' => $ok->id],
+            ['release_id' => $music->id],
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->getJson('/api/collection?q=ok+computer')
+            ->assertOk();
+
+        expect($response->json('meta.total'))->toBe(1)
+            ->and($response->json('data.0.release.title'))->toBe('OK Computer');
+    });
+
+    it('search is case-insensitive', function (): void {
+        $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+        $release = Release::factory()->create(['artist' => 'Radiohead']);
+        $collection->items()->create(['release_id' => $release->id]);
+
+        $this->actingAs($this->user)
+            ->getJson('/api/collection?q=RADIOHEAD')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1);
+    });
+
+    it('returns all items when the search query matches nothing', function (): void {
+        $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+        CollectionItem::factory()->count(2)->create(['collection_id' => $collection->id]);
+
+        $this->actingAs($this->user)
+            ->getJson('/api/collection?q=zzznomatch')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 0);
+    });
+
+    it('rejects an invalid sort value', function (): void {
+        $this->actingAs($this->user)
+            ->getJson('/api/collection?sort=invalid')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['sort']);
+    });
+
+    it('rejects an invalid order value', function (): void {
+        $this->actingAs($this->user)
+            ->getJson('/api/collection?order=random')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['order']);
+    });
+});
+
 // ── store ────────────────────────────────────────────────────────────────────
 
 describe('POST /collection/items', function (): void {

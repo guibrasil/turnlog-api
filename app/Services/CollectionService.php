@@ -21,16 +21,42 @@ class CollectionService
         private readonly ReleaseImporter $importer,
     ) {}
 
-    public function getItems(User $user, int $page = 1): LengthAwarePaginator
-    {
+    public function getItems(
+        User $user,
+        int $page = 1,
+        string $sort = 'added_at',
+        ?string $order = null,
+        ?string $q = null,
+    ): LengthAwarePaginator {
+        $order ??= $sort === 'added_at' ? 'desc' : 'asc';
+
         $collection = Collection::firstOrCreate(
             ['user_id' => $user->id],
             ['name' => 'My Collection'],
         );
 
-        return $collection->items()
+        $query = $collection->items()
+            ->select('collection_items.*')
+            ->join('releases', 'releases.id', '=', 'collection_items.release_id');
+
+        if ($q !== null && $q !== '') {
+            $search = '%'.strtolower($q).'%';
+            $query->where(function ($inner) use ($search): void {
+                $inner->whereRaw('LOWER(releases.artist) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(releases.title) LIKE ?', [$search]);
+            });
+        }
+
+        $column = match ($sort) {
+            'artist' => 'releases.artist',
+            'title' => 'releases.title',
+            'year' => 'releases.year',
+            default => 'collection_items.created_at',
+        };
+
+        return $query
             ->with('release')
-            ->latest()
+            ->orderBy($column, $order)
             ->paginate(perPage: 20, page: $page);
     }
 
