@@ -5,8 +5,10 @@ declare(strict_types=1);
 use App\Discogs\DiscogsClient;
 use App\Discogs\FakeDiscogsClient;
 use App\Exceptions\Discogs\DiscogsNotFoundException;
+use App\Models\Collection;
 use App\Models\Release;
 use App\Models\User;
+use App\Models\Wishlist;
 
 beforeEach(function (): void {
     $this->fake = new FakeDiscogsClient;
@@ -125,6 +127,30 @@ it('returns 404 when the release does not exist on Discogs', function (): void {
         ->getJson('/api/releases/999999999')
         ->assertNotFound()
         ->assertJsonFragment(['message' => 'Release not found on Discogs.']);
+});
+
+it('returns in_collection true when the release is in the user\'s collection', function (): void {
+    $release = Release::factory()->create(['discogs_id' => 249504, 'raw' => []]);
+    $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+    $collection->items()->create(['release_id' => $release->id]);
+
+    $this->actingAs($this->user)
+        ->getJson('/api/releases/249504')
+        ->assertOk()
+        ->assertJsonPath('data.in_collection', true)
+        ->assertJsonPath('data.in_wishlist', false);
+});
+
+it('returns in_wishlist true when the release is in the user\'s wishlist', function (): void {
+    $release = Release::factory()->create(['discogs_id' => 249504, 'raw' => []]);
+    $wishlist = Wishlist::factory()->create(['user_id' => $this->user->id]);
+    $wishlist->items()->create(['release_id' => $release->id]);
+
+    $this->actingAs($this->user)
+        ->getJson('/api/releases/249504')
+        ->assertOk()
+        ->assertJsonPath('data.in_collection', false)
+        ->assertJsonPath('data.in_wishlist', true);
 });
 
 it('requires authentication', function (): void {

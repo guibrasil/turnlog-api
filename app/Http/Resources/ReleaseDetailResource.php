@@ -9,6 +9,14 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class ReleaseDetailResource extends JsonResource
 {
+    public function __construct(
+        mixed $resource,
+        private readonly ?bool $inCollection = null,
+        private readonly ?bool $inWishlist = null,
+    ) {
+        parent::__construct($resource);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -31,6 +39,8 @@ class ReleaseDetailResource extends JsonResource
                     'title' => $t['title'] ?? '',
                     'duration' => ($t['duration'] ?? '') ?: null,
                 ]),
+            'in_collection' => $this->when($this->inCollection !== null, $this->inCollection),
+            'in_wishlist' => $this->when($this->inWishlist !== null, $this->inWishlist),
         ];
     }
 }

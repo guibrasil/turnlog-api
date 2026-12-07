@@ -9,6 +9,14 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class ReleaseResource extends JsonResource
 {
+    public function __construct(
+        mixed $resource,
+        private readonly bool $inCollection = false,
+        private readonly bool $inWishlist = false,
+    ) {
+        parent::__construct($resource);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -24,6 +32,8 @@ class ReleaseResource extends JsonResource
             'cover_url' => $raw['cover_image'] ?? $raw['thumb'] ?? null,
             'genres' => $raw['genre'] ?? [],
             'styles' => $raw['style'] ?? [],
+            'in_collection' => $this->inCollection,
+            'in_wishlist' => $this->inWishlist,
         ];
     }
 

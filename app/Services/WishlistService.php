@@ -58,4 +58,29 @@ class WishlistService
             fn ($q) => $q->where('user_id', $user->id),
         )->findOrFail($itemId)->delete();
     }
+
+    /**
+     * @param  int[]  $discogsIds
+     * @return int[]
+     */
+    public function wishlistedDiscogsIds(User $user, array $discogsIds): array
+    {
+        if (empty($discogsIds)) {
+            return [];
+        }
+
+        return WishlistItem::query()
+            ->join('wishlists', 'wishlists.id', '=', 'wishlist_items.wishlist_id')
+            ->join('releases', 'releases.id', '=', 'wishlist_items.release_id')
+            ->where('wishlists.user_id', $user->id)
+            ->whereIn('releases.discogs_id', $discogsIds)
+            ->pluck('releases.discogs_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    public function hasRelease(User $user, int $discogsId): bool
+    {
+        return in_array($discogsId, $this->wishlistedDiscogsIds($user, [$discogsId]), strict: true);
+    }
 }
