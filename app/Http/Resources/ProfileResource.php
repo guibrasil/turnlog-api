@@ -16,8 +16,8 @@ class ProfileResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
-            'collection_count' => $this->collection?->items()->count() ?? 0,
-            'wishlist_count' => $this->wishlist?->items()->count() ?? 0,
+            'collection_count' => $this->collection_items_count ?? 0,
+            'wishlist_count' => $this->wishlist_items_count ?? 0,
         ];
     }
 }

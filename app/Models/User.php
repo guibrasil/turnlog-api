@@ -8,6 +8,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -28,6 +29,16 @@ class User extends Authenticatable
     public function wishlist(): HasOne
     {
         return $this->hasOne(Wishlist::class);
+    }
+
+    public function collectionItems(): HasManyThrough
+    {
+        return $this->hasManyThrough(CollectionItem::class, Collection::class);
+    }
+
+    public function wishlistItems(): HasManyThrough
+    {
+        return $this->hasManyThrough(WishlistItem::class, Wishlist::class);
     }
 
     /** @return array<string, string> */

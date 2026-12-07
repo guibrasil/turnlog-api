@@ -9,6 +9,14 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class CachedReleaseResource extends JsonResource
 {
+    public function __construct(
+        mixed $resource,
+        private readonly ?bool $inCollection = null,
+        private readonly ?bool $inWishlist = null,
+    ) {
+        parent::__construct($resource);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -18,6 +26,8 @@ class CachedReleaseResource extends JsonResource
             'artist' => $this->artist,
             'year' => $this->year,
             'cover_url' => $this->cover_url,
+            'in_collection' => $this->when($this->inCollection !== null, $this->inCollection),
+            'in_wishlist' => $this->when($this->inWishlist !== null, $this->inWishlist),
         ];
     }
 }

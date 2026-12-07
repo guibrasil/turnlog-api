@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use App\Discogs\DiscogsClient;
 use App\Discogs\FakeDiscogsClient;
+use App\Models\Collection;
 use App\Models\Release;
 use App\Models\User;
+use App\Models\Wishlist;
 
 beforeEach(function (): void {
     $this->fake = new FakeDiscogsClient;
@@ -94,6 +96,40 @@ it('returns 404 for a non-numeric barcode', function (): void {
     $this->actingAs($this->user)
         ->getJson('/api/releases/barcode/NOTABARCODE')
         ->assertNotFound();
+});
+
+it('returns in_collection true when the release is in the user\'s collection', function (): void {
+    $release = Release::factory()->create(['discogs_id' => 4947580]);
+    $collection = Collection::factory()->create(['user_id' => $this->user->id]);
+    $collection->items()->create(['release_id' => $release->id]);
+
+    $this->fake->fakeBarcode('5099748521828', [
+        'results' => [['id' => 4947580]],
+        'pagination' => [],
+    ]);
+
+    $this->actingAs($this->user)
+        ->getJson('/api/releases/barcode/5099748521828')
+        ->assertOk()
+        ->assertJsonPath('data.in_collection', true)
+        ->assertJsonPath('data.in_wishlist', false);
+});
+
+it('returns in_wishlist true when the release is in the user\'s wishlist', function (): void {
+    $release = Release::factory()->create(['discogs_id' => 4947580]);
+    $wishlist = Wishlist::factory()->create(['user_id' => $this->user->id]);
+    $wishlist->items()->create(['release_id' => $release->id]);
+
+    $this->fake->fakeBarcode('5099748521828', [
+        'results' => [['id' => 4947580]],
+        'pagination' => [],
+    ]);
+
+    $this->actingAs($this->user)
+        ->getJson('/api/releases/barcode/5099748521828')
+        ->assertOk()
+        ->assertJsonPath('data.in_collection', false)
+        ->assertJsonPath('data.in_wishlist', true);
 });
 
 it('requires authentication', function (): void {

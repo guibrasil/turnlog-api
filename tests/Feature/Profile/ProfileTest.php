@@ -7,6 +7,7 @@ use App\Models\CollectionItem;
 use App\Models\User;
 use App\Models\Wishlist;
 use App\Models\WishlistItem;
+use Illuminate\Support\Facades\Hash;
 
 it('returns the authenticated user profile with zero counts for a new user', function (): void {
     $user = User::factory()->create(['name' => 'Gui', 'email' => 'gui@example.com']);
@@ -45,4 +46,89 @@ it('does not expose password or remember_token', function (): void {
 
 it('requires authentication', function (): void {
     $this->getJson('/api/profile')->assertUnauthorized();
+});
+
+describe('PATCH /profile', function (): void {
+    it('updates the name', function (): void {
+        $user = User::factory()->create(['name' => 'Old Name']);
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile', ['name' => 'New Name'])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'New Name');
+
+        expect($user->fresh()->name)->toBe('New Name');
+    });
+
+    it('updates the email', function (): void {
+        $user = User::factory()->create(['email' => 'old@example.com']);
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile', ['email' => 'new@example.com'])
+            ->assertOk()
+            ->assertJsonPath('data.email', 'new@example.com');
+
+        expect($user->fresh()->email)->toBe('new@example.com');
+    });
+
+    it('updates the password', function (): void {
+        $user = User::factory()->create(['password' => Hash::make('oldpassword')]);
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile', [
+                'current_password' => 'oldpassword',
+                'password' => 'newpassword',
+                'password_confirmation' => 'newpassword',
+            ])
+            ->assertOk();
+
+        expect(Hash::check('newpassword', $user->fresh()->password))->toBeTrue();
+    });
+
+    it('rejects a password update when current_password is wrong', function (): void {
+        $user = User::factory()->create(['password' => Hash::make('correctpassword')]);
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile', [
+                'current_password' => 'wrongpassword',
+                'password' => 'newpassword',
+                'password_confirmation' => 'newpassword',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['current_password']);
+    });
+
+    it('rejects a password update without current_password', function (): void {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile', [
+                'password' => 'newpassword',
+                'password_confirmation' => 'newpassword',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['current_password']);
+    });
+
+    it('rejects an email already taken by another user', function (): void {
+        User::factory()->create(['email' => 'taken@example.com']);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile', ['email' => 'taken@example.com'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email']);
+    });
+
+    it('allows keeping the same email', function (): void {
+        $user = User::factory()->create(['email' => 'mine@example.com']);
+
+        $this->actingAs($user)
+            ->patchJson('/api/profile', ['email' => 'mine@example.com'])
+            ->assertOk();
+    });
+
+    it('requires authentication', function (): void {
+        $this->patchJson('/api/profile', ['name' => 'Ghost'])->assertUnauthorized();
+    });
 });

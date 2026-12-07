@@ -71,4 +71,29 @@ class CollectionService
             fn ($q) => $q->where('user_id', $user->id),
         )->findOrFail($itemId)->delete();
     }
+
+    /**
+     * @param  int[]  $discogsIds
+     * @return int[]
+     */
+    public function ownedDiscogsIds(User $user, array $discogsIds): array
+    {
+        if (empty($discogsIds)) {
+            return [];
+        }
+
+        return CollectionItem::query()
+            ->join('collections', 'collections.id', '=', 'collection_items.collection_id')
+            ->join('releases', 'releases.id', '=', 'collection_items.release_id')
+            ->where('collections.user_id', $user->id)
+            ->whereIn('releases.discogs_id', $discogsIds)
+            ->pluck('releases.discogs_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    public function hasRelease(User $user, int $discogsId): bool
+    {
+        return in_array($discogsId, $this->ownedDiscogsIds($user, [$discogsId]), strict: true);
+    }
 }

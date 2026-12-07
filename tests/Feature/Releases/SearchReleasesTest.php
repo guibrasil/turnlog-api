@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 use App\Discogs\DiscogsClient;
 use App\Discogs\FakeDiscogsClient;
+use App\Models\Collection;
+use App\Models\Release;
 use App\Models\User;
+use App\Models\Wishlist;
 
 beforeEach(function (): void {
     $this->fake = new FakeDiscogsClient;
@@ -182,4 +185,53 @@ it('rejects an invalid page value', function (): void {
 it('requires authentication', function (): void {
     $this->getJson('/api/releases/search?q=pink+floyd')
         ->assertUnauthorized();
+});
+
+it('marks a result as in_collection when the release is owned', function (): void {
+    $user = User::factory()->create();
+    $release = Release::factory()->create(['discogs_id' => 249504]);
+    $collection = Collection::factory()->create(['user_id' => $user->id]);
+    $collection->items()->create(['release_id' => $release->id]);
+
+    $this->fake->fakeSearch([
+        'results' => [['id' => 249504, 'title' => 'Pink Floyd - The Dark Side Of The Moon']],
+        'pagination' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'items' => 1],
+    ]);
+
+    $this->actingAs($user)
+        ->getJson('/api/releases/search?q=pink+floyd')
+        ->assertOk()
+        ->assertJsonPath('data.0.in_collection', true)
+        ->assertJsonPath('data.0.in_wishlist', false);
+});
+
+it('marks a result as in_wishlist when the release is wishlisted', function (): void {
+    $user = User::factory()->create();
+    $release = Release::factory()->create(['discogs_id' => 249504]);
+    $wishlist = Wishlist::factory()->create(['user_id' => $user->id]);
+    $wishlist->items()->create(['release_id' => $release->id]);
+
+    $this->fake->fakeSearch([
+        'results' => [['id' => 249504, 'title' => 'Pink Floyd - The Dark Side Of The Moon']],
+        'pagination' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'items' => 1],
+    ]);
+
+    $this->actingAs($user)
+        ->getJson('/api/releases/search?q=pink+floyd')
+        ->assertOk()
+        ->assertJsonPath('data.0.in_collection', false)
+        ->assertJsonPath('data.0.in_wishlist', true);
+});
+
+it('returns in_collection false and in_wishlist false for a release not owned', function (): void {
+    $this->fake->fakeSearch([
+        'results' => [['id' => 249504, 'title' => 'Pink Floyd - The Dark Side Of The Moon']],
+        'pagination' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'items' => 1],
+    ]);
+
+    $this->actingAs(User::factory()->create())
+        ->getJson('/api/releases/search?q=pink+floyd')
+        ->assertOk()
+        ->assertJsonPath('data.0.in_collection', false)
+        ->assertJsonPath('data.0.in_wishlist', false);
 });
