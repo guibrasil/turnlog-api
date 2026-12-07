@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\AddToWishlistRequest;
+use App\Http\Requests\GetWishlistRequest;
 use App\Http\Resources\WishlistItemResource;
 use App\Models\User;
 use App\Services\WishlistService;
@@ -17,13 +18,19 @@ class WishlistController extends Controller
 {
     public function __construct(private readonly WishlistService $wishlistService) {}
 
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(GetWishlistRequest $request): AnonymousResourceCollection
     {
         /** @var User $user */
         $user = $request->user();
 
         return WishlistItemResource::collection(
-            $this->wishlistService->getItems($user, $request->integer('page', 1)),
+            $this->wishlistService->getItems(
+                user: $user,
+                page: $request->integer('page', 1),
+                sort: $request->validated('sort', 'added_at'),
+                order: $request->validated('order'),
+                q: $request->validated('q'),
+            ),
         );
     }
 
