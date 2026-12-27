@@ -14,28 +14,6 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 
-function saveCode(string $email = 'alex@example.com', string $code = '012345', array $attributes = []): EmailCode
-{
-    return EmailCode::create([
-        'email' => $email,
-        'code_hash' => EmailCode::hashOf($email, $code),
-        'attempts' => 0,
-        'expires_at' => now()->addMinutes(10),
-        ...$attributes,
-    ]);
-}
-
-/** @param array<string, mixed> $changes */
-function verifyCode(#[SensitiveParameter] string $code = '012345', array $changes = []): TestResponse
-{
-    return test()->postJson('/api/v1/auth/email-codes/verify', [
-        'email' => 'alex@example.com',
-        'code' => $code,
-        'device_name' => 'iPhone',
-        ...$changes,
-    ]);
-}
-
 /** Runs the action once, just after the next request has read the code. */
 function duringNextCheck(Closure $action): void
 {

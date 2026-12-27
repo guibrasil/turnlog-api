@@ -50,11 +50,25 @@ class EmailCodeService
     {
         $emailCode = $this->check($email, $code);
 
-        return DB::transaction(function () use ($emailCode, $email, $deviceName): UserSession {
+        $session = DB::transaction(function () use ($emailCode, $email, $deviceName): UserSession {
             $this->markAsUsed($emailCode);
 
             return $this->sessions->startWithConfirmedEmail($email, $deviceName);
         });
+
+        // The hosting may have no scheduler. This runs after the answer is sent, so it can't delay or break it.
+        defer(function (): void {
+            $this->deleteExpired();
+            $this->sessions->deleteUnused();
+        });
+
+        return $session;
+    }
+
+    /** Keeps codes for a day, so that a late try still says "expired". */
+    private function deleteExpired(): void
+    {
+        EmailCode::where('expires_at', '<', now()->subDay())->delete();
     }
 
     /**
