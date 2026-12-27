@@ -183,14 +183,14 @@ describe('GET /wishlist — sort & search', function (): void {
         $this->actingAs($this->user)
             ->getJson('/api/v1/wishlist?sort=invalid')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['sort']);
+            ->assertJsonValidationErrors(['sort'], 'error.fields');
     });
 
     it('rejects an invalid order value', function (): void {
         $this->actingAs($this->user)
             ->getJson('/api/v1/wishlist?order=random')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['order']);
+            ->assertJsonValidationErrors(['order'], 'error.fields');
     });
 });
 
@@ -233,7 +233,8 @@ describe('POST /wishlist/items', function (): void {
         $this->actingAs($this->user)
             ->postJson('/api/v1/wishlist/items', ['discogs_id' => $release->discogs_id])
             ->assertUnprocessable()
-            ->assertJsonPath('message', "Release {$release->discogs_id} is already in your wishlist.");
+            ->assertJsonPath('error.code', 'validation_failed')
+            ->assertJsonPath('error.fields.discogs_id', ["Release {$release->discogs_id} is already in your wishlist."]);
     });
 
     it('returns 404 when the release does not exist on Discogs', function (): void {

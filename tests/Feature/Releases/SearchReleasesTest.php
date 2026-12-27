@@ -172,14 +172,14 @@ it('requires the q parameter', function (): void {
     $this->actingAs(User::factory()->create())
         ->getJson('/api/v1/releases/search')
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['q']);
+        ->assertJsonValidationErrors(['q'], 'error.fields');
 });
 
 it('rejects an invalid page value', function (): void {
     $this->actingAs(User::factory()->create())
         ->getJson('/api/v1/releases/search?q=test&page=0')
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['page']);
+        ->assertJsonValidationErrors(['page'], 'error.fields');
 });
 
 it('requires authentication', function (): void {

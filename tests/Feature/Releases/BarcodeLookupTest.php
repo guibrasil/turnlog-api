@@ -89,7 +89,7 @@ it('returns 404 when the barcode has no Discogs match', function (): void {
     $this->actingAs($this->user)
         ->getJson('/api/v1/releases/barcode/0000000000000')
         ->assertNotFound()
-        ->assertJsonPath('message', 'No release found for barcode 0000000000000.');
+        ->assertJsonPath('error.code', 'not_found');
 });
 
 it('returns 404 for a non-numeric barcode', function (): void {

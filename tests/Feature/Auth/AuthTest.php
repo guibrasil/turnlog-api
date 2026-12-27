@@ -42,7 +42,7 @@ describe('register', function (): void {
     it('requires all fields', function (): void {
         $this->postJson('/api/v1/auth/register', [])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['name', 'email', 'password']);
+            ->assertJsonValidationErrors(['name', 'email', 'password'], 'error.fields');
     });
 });
 
@@ -68,13 +68,13 @@ describe('login', function (): void {
             'password' => 'wrong-password',
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonValidationErrors(['email'], 'error.fields');
     });
 
     it('requires all fields', function (): void {
         $this->postJson('/api/v1/auth/login', [])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email', 'password']);
+            ->assertJsonValidationErrors(['email', 'password'], 'error.fields');
     });
 });
 

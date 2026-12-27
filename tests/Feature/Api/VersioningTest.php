@@ -15,7 +15,9 @@ it('serves every API route under /api/v1', function (): void {
 });
 
 it('no longer answers on the unversioned addresses', function (string $method, string $uri): void {
-    $this->json($method, $uri)->assertNotFound();
+    $this->json($method, $uri)
+        ->assertNotFound()
+        ->assertJsonPath('error.code', 'not_found');
 })->with([
     ['POST', '/api/auth/register'],
     ['POST', '/api/auth/login'],

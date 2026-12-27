@@ -183,14 +183,14 @@ describe('GET /collection — sort & search', function (): void {
         $this->actingAs($this->user)
             ->getJson('/api/v1/collection?sort=invalid')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['sort']);
+            ->assertJsonValidationErrors(['sort'], 'error.fields');
     });
 
     it('rejects an invalid order value', function (): void {
         $this->actingAs($this->user)
             ->getJson('/api/v1/collection?order=random')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['order']);
+            ->assertJsonValidationErrors(['order'], 'error.fields');
     });
 });
 
@@ -218,7 +218,7 @@ describe('POST /collection/items', function (): void {
         $this->actingAs($this->user)
             ->postJson('/api/v1/collection/items', ['discogs_id' => 999999999])
             ->assertNotFound()
-            ->assertJsonFragment(['message' => 'Release not found on Discogs.']);
+            ->assertJsonPath('error.code', 'not_found');
     });
 
     it('imports and adds a release from Discogs when not in local cache', function (): void {
@@ -251,7 +251,8 @@ describe('POST /collection/items', function (): void {
         $this->actingAs($this->user)
             ->postJson('/api/v1/collection/items', ['discogs_id' => $release->discogs_id])
             ->assertUnprocessable()
-            ->assertJsonPath('message', "Release {$release->discogs_id} is already in your collection.");
+            ->assertJsonPath('error.code', 'validation_failed')
+            ->assertJsonPath('error.fields.discogs_id', ["Release {$release->discogs_id} is already in your collection."]);
     });
 
     it('removes the wishlist item when wishlist_item_id is provided', function (): void {

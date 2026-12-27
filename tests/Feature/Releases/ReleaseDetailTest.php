@@ -126,7 +126,7 @@ it('returns 404 when the release does not exist on Discogs', function (): void {
     $this->actingAs($this->user)
         ->getJson('/api/v1/releases/999999999')
         ->assertNotFound()
-        ->assertJsonFragment(['message' => 'Release not found on Discogs.']);
+        ->assertJsonPath('error.code', 'not_found');
 });
 
 it('returns in_collection true when the release is in the user\'s collection', function (): void {

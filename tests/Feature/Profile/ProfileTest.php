@@ -95,7 +95,7 @@ describe('PATCH /profile', function (): void {
                 'password_confirmation' => 'newpassword',
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['current_password']);
+            ->assertJsonValidationErrors(['current_password'], 'error.fields');
     });
 
     it('rejects a password update without current_password', function (): void {
@@ -107,7 +107,7 @@ describe('PATCH /profile', function (): void {
                 'password_confirmation' => 'newpassword',
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['current_password']);
+            ->assertJsonValidationErrors(['current_password'], 'error.fields');
     });
 
     it('rejects an email already taken by another user', function (): void {
@@ -117,7 +117,7 @@ describe('PATCH /profile', function (): void {
         $this->actingAs($user)
             ->patchJson('/api/v1/profile', ['email' => 'taken@example.com'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonValidationErrors(['email'], 'error.fields');
     });
 
     it('allows keeping the same email', function (): void {

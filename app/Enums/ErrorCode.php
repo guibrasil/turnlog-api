@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Enums;
+
+/**
+ * The error codes the apps rely on. A published value never changes.
+ */
+enum ErrorCode: string
+{
+    case BadRequest = 'bad_request';
+    case Unauthenticated = 'unauthenticated';
+    case Forbidden = 'forbidden';
+    case NotFound = 'not_found';
+    case ValidationFailed = 'validation_failed';
+    case TooManyRequests = 'too_many_requests';
+    case DiscogsUnavailable = 'discogs_unavailable';
+    case ServerError = 'server_error';
+
+    public static function fromStatus(int $status): self
+    {
+        return match (true) {
+            $status === 401 => self::Unauthenticated,
+            $status === 403 => self::Forbidden,
+            $status === 404 => self::NotFound,
+            $status === 422 => self::ValidationFailed,
+            $status === 429 => self::TooManyRequests,
+            $status >= 400 && $status < 500 => self::BadRequest,
+            default => self::ServerError,
+        };
+    }
+
+    public function status(): int
+    {
+        return match ($this) {
+            self::BadRequest => 400,
+            self::Unauthenticated => 401,
+            self::Forbidden => 403,
+            self::NotFound => 404,
+            self::ValidationFailed => 422,
+            self::TooManyRequests => 429,
+            self::DiscogsUnavailable => 502,
+            self::ServerError => 500,
+        };
+    }
+
+    public function message(): string
+    {
+        return match ($this) {
+            self::BadRequest => 'This request could not be processed.',
+            self::Unauthenticated => 'You need to sign in.',
+            self::Forbidden => 'You are not allowed to do this.',
+            self::NotFound => 'We could not find what you were looking for.',
+            self::ValidationFailed => 'Some of the information is not valid.',
+            self::TooManyRequests => 'Too many requests. Please try again soon.',
+            self::DiscogsUnavailable => 'Discogs is not available right now. Please try again later.',
+            self::ServerError => 'Something went wrong. Please try again later.',
+        };
+    }
+}
