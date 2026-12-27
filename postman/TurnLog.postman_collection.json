@@ -2,7 +2,7 @@
     "info": {
         "_postman_id": "turnlog-api",
         "name": "TurnLog API",
-        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Register (or Login) — token is captured automatically\n2. Search releases or scan a barcode — `discogs_id` is captured from the first result\n3. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n4. Use \"Got it\" and Undo to move the album between the lists\n5. Remove items as needed\n\n**Variables managed automatically:**\n- `token` — set on Register / Login\n- `discogs_id` — set on Search and Barcode Lookup (first result)\n- `item_id` — set on Add to Collection and Got It\n- `wishlist_item_id` — set on Add to Wishlist and Undo Got It\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found`, also for another collector's records |\n| 422 | `validation_failed` |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable`, also when the reply can't be read. Has a `Retry-After` header when Discogs is limiting requests |\n| Other 5xx | `server_error` |",
+        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Set `email` to your address and send Request Email Code\n2. Set `email_code` to the code in the email and send Verify Email Code — token is captured automatically\n3. Search releases or scan a barcode — `discogs_id` is captured from the first result\n4. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n5. Use \"Got it\" and Undo to move the album between the lists\n6. Remove items as needed\n\n**Variables managed automatically:**\n- `token` — set on Verify Email Code\n- `discogs_id` — set on Search and Barcode Lookup (first result)\n- `item_id` — set on Add to Collection and Got It\n- `wishlist_item_id` — set on Add to Wishlist and Undo Got It\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found`, also for another collector's records |\n| 422 | `validation_failed` |\n| 422 | `code_invalid`, `code_expired`, `code_attempts_exceeded`, when a sign-in code is refused |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable`, also when the reply can't be read. Has a `Retry-After` header when Discogs is limiting requests |\n| Other 5xx | `server_error` |",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "auth": {
@@ -28,6 +28,18 @@
             "type": "string"
         },
         {
+            "key": "email",
+            "value": "alex@example.com",
+            "type": "string",
+            "description": "The address that receives the sign-in code"
+        },
+        {
+            "key": "email_code",
+            "value": "",
+            "type": "string",
+            "description": "The 6 digits from the email"
+        },
+        {
             "key": "discogs_id",
             "value": "",
             "type": "string"
@@ -48,43 +60,55 @@
             "name": "Auth",
             "item": [
                 {
-                    "name": "Register",
+                    "name": "Request Email Code",
                     "event": [
                         {
                             "listen": "test",
                             "script": {
                                 "exec": [
+                                    "pm.test('Status 202', () => pm.response.to.have.status(202));",
                                     "const json = pm.response.json();",
-                                    "if (json.data && json.data.token) {",
-                                    "    pm.environment.set('token', json.data.token);",
-                                    "    console.log('Token saved.');",
-                                    "}",
-                                    "pm.test('Status 201', () => pm.response.to.have.status(201));",
-                                    "pm.test('Has token', () => pm.expect(json.data.token).to.be.a('string'));"
+                                    "pm.test('Has the times', () => pm.expect(json.data).to.have.all.keys('resend_in', 'expires_in'));"
                                 ],
                                 "type": "text/javascript"
                             }
                         }
                     ],
                     "request": {
-                        "auth": { "type": "noauth" },
+                        "auth": {
+                            "type": "noauth"
+                        },
                         "method": "POST",
-                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"name\": \"Gui\",\n    \"email\": \"gui@example.com\",\n    \"password\": \"password\",\n    \"password_confirmation\": \"password\"\n}",
-                            "options": { "raw": { "language": "json" } }
+                            "raw": "{\n    \"email\": \"{{email}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
                         },
                         "url": {
-                            "raw": "{{base_url}}/auth/register",
-                            "host": ["{{base_url}}"],
-                            "path": ["auth", "register"]
+                            "raw": "{{base_url}}/auth/email-codes",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "auth",
+                                "email-codes"
+                            ]
                         },
-                        "description": "Creates a new user and returns a Sanctum token. Token is saved automatically to `{{token}}`."
+                        "description": "Emails a 6-digit code to `{{email}}`. The answer is the same whether or not the account exists.\n\nThe code works once, for 10 minutes, and replaces the previous one. Wait `resend_in` seconds before asking again. Limits for an email: 1 every 30 seconds, 5 an hour, 10 a day. For an IP address: 10 a minute, 30 an hour. Past a limit the answer is 429 with `Retry-After`.\n\nOn a local server, a mail catcher such as Mailpit shows the email."
                     }
                 },
                 {
-                    "name": "Login",
+                    "name": "Verify Email Code",
                     "event": [
                         {
                             "listen": "test",
@@ -96,27 +120,44 @@
                                     "    console.log('Token saved.');",
                                     "}",
                                     "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                                    "pm.test('Has token', () => pm.expect(json.data.token).to.be.a('string'));"
+                                    "pm.test('Has the session', () => pm.expect(json.data).to.have.all.keys('token', 'is_new_user', 'user'));"
                                 ],
                                 "type": "text/javascript"
                             }
                         }
                     ],
                     "request": {
-                        "auth": { "type": "noauth" },
+                        "auth": {
+                            "type": "noauth"
+                        },
                         "method": "POST",
-                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"email\": \"gui@example.com\",\n    \"password\": \"password\"\n}",
-                            "options": { "raw": { "language": "json" } }
+                            "raw": "{\n    \"email\": \"{{email}}\",\n    \"code\": \"{{email_code}}\",\n    \"device_name\": \"Postman\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
                         },
                         "url": {
-                            "raw": "{{base_url}}/auth/login",
-                            "host": ["{{base_url}}"],
-                            "path": ["auth", "login"]
+                            "raw": "{{base_url}}/auth/email-codes/verify",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "auth",
+                                "email-codes",
+                                "verify"
+                            ]
                         },
-                        "description": "Logs in and returns a Sanctum token. Token is saved automatically to `{{token}}`."
+                        "description": "Signs in with the code from the email, and creates the account the first time. Set `email_code` to the code first. The token is saved automatically to `{{token}}`.\n\nExample answer:\n\n```json\n{\n  \"data\": {\n    \"token\": \"…\",\n    \"is_new_user\": true,\n    \"user\": {\n      \"id\": 1,\n      \"name\": null,\n      \"email\": \"alex@example.com\",\n      \"email_verified_at\": \"2026-12-27T10:00:00Z\",\n      \"providers\": [\"email\"],\n      \"created_at\": \"2026-12-27T10:00:00Z\"\n    }\n  }\n}\n```\n\nA refused code returns 422 with `code_invalid`, `code_expired` or `code_attempts_exceeded`. Five wrong tries cancel the code."
                     }
                 },
                 {
@@ -173,7 +214,51 @@
                             "host": ["{{base_url}}"],
                             "path": ["profile"]
                         },
-                        "description": "Returns the authenticated user's name, email, collection count, and wishlist count."
+                        "description": "Returns the user of the session, plus `collection_count` and `wishlist_count`."
+                    }
+                },
+                {
+                    "name": "Change My Name",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const json = pm.response.json();",
+                                    "pm.test('Has the new name', () => pm.expect(json.data.name).to.eql(JSON.parse(pm.request.body.raw).name));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Alex\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/profile",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "profile"
+                            ]
+                        },
+                        "description": "Changes the collector's name and returns the same fields as My Profile. The email can't be changed, because it is how the collector signs in: sending `email` returns 422."
                     }
                 }
             ]
