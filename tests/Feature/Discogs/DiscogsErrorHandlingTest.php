@@ -12,6 +12,7 @@ use App\Exceptions\Discogs\DiscogsRateLimitException;
 use App\Exceptions\Discogs\DiscogsServerException;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 // ─── HttpDiscogsClient error mapping ────────────────────────────────────────
@@ -103,6 +104,23 @@ describe('HttpDiscogsClient maps HTTP errors to domain exceptions', function ():
         expect(fn () => $client->searchReleases('test'))
             ->toThrow(DiscogsException::class, 'Could not connect to Discogs.');
     });
+
+    it('stops waiting for Discogs after 8 seconds', function (Closure $request): void {
+        $timeout = null;
+
+        Http::fake(function (Request $sent, array $options) use (&$timeout): never {
+            $timeout = $options['timeout'];
+
+            throw new ConnectionException('Operation timed out');
+        });
+
+        expect(fn () => $request(app(DiscogsClient::class)))->toThrow(DiscogsException::class)
+            ->and($timeout)->toBe(8);
+    })->with([
+        'search' => fn (DiscogsClient $client) => $client->searchReleases('test'),
+        'barcode' => fn (DiscogsClient $client) => $client->searchByBarcode('074643544726'),
+        'details' => fn (DiscogsClient $client) => $client->getRelease(1),
+    ]);
 });
 
 // ─── Endpoint responses when Discogs errors propagate ───────────────────────

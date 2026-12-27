@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Services\LibraryStatus;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/**
+ * An album, the same wherever it appears. Its id is always a Discogs release id.
+ */
 class ReleaseResource extends JsonResource
 {
     public function __construct(
         mixed $resource,
-        private readonly bool $inCollection = false,
-        private readonly bool $inWishlist = false,
+        private readonly ?LibraryStatus $library = null,
     ) {
         parent::__construct($resource);
     }
@@ -20,28 +23,24 @@ class ReleaseResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        $raw = $this->resource;
-        [$artist, $title] = $this->splitTitle((string) ($raw['title'] ?? ''));
-
         return [
-            'id' => $raw['id'],
-            'title' => $title,
-            'artist' => $artist,
-            'year' => isset($raw['year']) && $raw['year'] !== '' ? (int) $raw['year'] : null,
-            'label' => ($raw['label'] ?? [])[0] ?? null,
-            'cover_url' => $raw['cover_image'] ?? $raw['thumb'] ?? null,
-            'genres' => $raw['genre'] ?? [],
-            'styles' => $raw['style'] ?? [],
-            'in_collection' => $this->inCollection,
-            'in_wishlist' => $this->inWishlist,
+            'id' => $this->discogs_id,
+            'master_id' => $this->master_id,
+            'title' => $this->title,
+            'artist' => $this->artist,
+            'year' => $this->year,
+            'cover_url' => $this->cover_url,
+            'label' => $this->label,
+            'catalog_number' => $this->catalog_number,
+            'country' => $this->country,
+            'format' => $this->format,
+            'genres' => $this->genres ?? [],
+            'styles' => $this->styles ?? [],
+            'library' => $this->when($this->library !== null, fn (): array => [
+                'collection_item_id' => $this->library->collectionItemId,
+                'wishlist_item_id' => $this->library->wishlistItemId,
+                'owns_other_pressing' => $this->library->ownsOtherPressing,
+            ]),
         ];
-    }
-
-    /** @return array{string, string} */
-    private function splitTitle(string $title): array
-    {
-        $parts = explode(' - ', $title, 2);
-
-        return count($parts) === 2 ? [$parts[0], $parts[1]] : ['', $title];
     }
 }

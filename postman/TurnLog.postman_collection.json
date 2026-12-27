@@ -2,7 +2,7 @@
     "info": {
         "_postman_id": "turnlog-api",
         "name": "TurnLog API",
-        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Register (or Login) — token is captured automatically\n2. Search releases or scan a barcode — `discogs_id` is captured from the first result\n3. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n4. Use \"Got it\" and Undo to move the album between the lists\n5. Remove items as needed\n\n**Variables managed automatically:**\n- `token` — set on Register / Login\n- `discogs_id` — set on Search (first result) and Barcode Lookup\n- `item_id` — set on Add to Collection and Got It\n- `wishlist_item_id` — set on Add to Wishlist and Undo Got It\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found`, also for another collector's records |\n| 422 | `validation_failed` |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable` |\n| Other 5xx | `server_error` |",
+        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Register (or Login) — token is captured automatically\n2. Search releases or scan a barcode — `discogs_id` is captured from the first result\n3. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n4. Use \"Got it\" and Undo to move the album between the lists\n5. Remove items as needed\n\n**Variables managed automatically:**\n- `token` — set on Register / Login\n- `discogs_id` — set on Search and Barcode Lookup (first result)\n- `item_id` — set on Add to Collection and Got It\n- `wishlist_item_id` — set on Add to Wishlist and Undo Got It\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found`, also for another collector's records |\n| 422 | `validation_failed` |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable`, also when the reply can't be read. Has a `Retry-After` header when Discogs is limiting requests |\n| Other 5xx | `server_error` |",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "auth": {
@@ -191,6 +191,7 @@
                                     "pm.test('Status 200', () => pm.response.to.have.status(200));",
                                     "const json = pm.response.json();",
                                     "pm.test('Returns array', () => pm.expect(json.data).to.be.an('array'));",
+                                    "pm.test('Says what the collector has', () => (json.data || []).forEach((album) => pm.expect(album.library).to.have.all.keys('collection_item_id', 'wishlist_item_id', 'owns_other_pressing')));",
                                     "if (json.data && json.data[0] && json.data[0].id) {",
                                     "    pm.environment.set('discogs_id', String(json.data[0].id));",
                                     "    console.log('discogs_id saved:', json.data[0].id);",
@@ -202,18 +203,100 @@
                     ],
                     "request": {
                         "method": "GET",
-                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "header": [
+                            { "key": "Accept", "value": "application/json" }
+                        ],
                         "url": {
                             "raw": "{{base_url}}/releases/search?q=pink+floyd",
-                            "host": ["{{base_url}}"],
-                            "path": ["releases", "search"],
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "releases",
+                                "search"
+                            ],
                             "query": [
-                                { "key": "q", "value": "pink+floyd", "description": "Search query (artist, album, label…)" },
-                                { "key": "page", "value": "1", "disabled": true, "description": "Page number" }
+                                {
+                                    "key": "q",
+                                    "value": "pink+floyd",
+                                    "description": "Search query (artist, album, label…)"
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "disabled": true,
+                                    "description": "Page number"
+                                }
                             ]
                         },
-                        "description": "Searches Discogs. The first result's `id` is saved to `{{discogs_id}}`."
-                    }
+                        "description": "Searches Discogs for vinyl. The first result's `id` is saved to `{{discogs_id}}`.\n\nShows one pressing of each album, but `meta` counts every pressing, so a page can have fewer albums than `per_page`.\n\n`library` says what the signed-in collector already has: the item ids to use for removing or moving the album, or null, and whether their collection has another pressing of it.\n\nThe text fields, `master_id`, `year` and `cover_url` can be null, except `title` and `artist`. `artist` is empty when Discogs doesn't give one."
+                    },
+                    "response": [
+                        {
+                            "name": "Owns another pressing",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [
+                                    { "key": "Accept", "value": "application/json" }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/releases/search?q=london+calling",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "releases",
+                                        "search"
+                                    ],
+                                    "query": [
+                                        {
+                                            "key": "q",
+                                            "value": "london+calling"
+                                        }
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                { "key": "Content-Type", "value": "application/json" }
+                            ],
+                            "body": "{\n    \"data\": [\n        {\n            \"id\": 249504,\n            \"master_id\": 5460,\n            \"title\": \"London Calling\",\n            \"artist\": \"The Clash\",\n            \"year\": 1979,\n            \"cover_url\": \"https://example.com/cover.jpg\",\n            \"label\": \"CBS\",\n            \"catalog_number\": \"CLASH 3\",\n            \"country\": \"UK\",\n            \"format\": \"Vinyl, LP, Album\",\n            \"genres\": [\n                \"Rock\"\n            ],\n            \"styles\": [\n                \"Punk\"\n            ],\n            \"library\": {\n                \"collection_item_id\": null,\n                \"wishlist_item_id\": null,\n                \"owns_other_pressing\": true\n            }\n        }\n    ],\n    \"meta\": {\n        \"page\": 1,\n        \"pages\": 3,\n        \"per_page\": 50,\n        \"total\": 141\n    }\n}"
+                        },
+                        {
+                            "name": "Discogs is not available",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [
+                                    { "key": "Accept", "value": "application/json" }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/releases/search?q=london+calling",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "releases",
+                                        "search"
+                                    ],
+                                    "query": [
+                                        {
+                                            "key": "q",
+                                            "value": "london+calling"
+                                        }
+                                    ]
+                                }
+                            },
+                            "status": "Bad Gateway",
+                            "code": 502,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                { "key": "Content-Type", "value": "application/json" }
+                            ],
+                            "body": "{\n    \"error\": {\n        \"code\": \"discogs_unavailable\",\n        \"message\": \"Discogs is not available right now. Please try again later.\",\n        \"fields\": {}\n    }\n}"
+                        }
+                    ]
                 },
                 {
                     "name": "Barcode Lookup",
@@ -224,10 +307,11 @@
                                 "exec": [
                                     "pm.test('Status 200', () => pm.response.to.have.status(200));",
                                     "const json = pm.response.json();",
-                                    "pm.test('Has release id', () => pm.expect(json.data.id).to.be.a('number'));",
-                                    "if (json.data && json.data.id) {",
-                                    "    pm.environment.set('discogs_id', String(json.data.id));",
-                                    "    console.log('discogs_id saved:', json.data.id);",
+                                    "pm.test('Returns array', () => pm.expect(json.data).to.be.an('array'));",
+                                    "pm.test('Says what the collector has', () => (json.data || []).forEach((album) => pm.expect(album.library).to.have.all.keys('collection_item_id', 'wishlist_item_id', 'owns_other_pressing')));",
+                                    "if (json.data && json.data[0] && json.data[0].id) {",
+                                    "    pm.environment.set('discogs_id', String(json.data[0].id));",
+                                    "    console.log('discogs_id saved:', json.data[0].id);",
                                     "}"
                                 ],
                                 "type": "text/javascript"
@@ -236,21 +320,85 @@
                     ],
                     "request": {
                         "method": "GET",
-                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "header": [
+                            { "key": "Accept", "value": "application/json" }
+                        ],
                         "url": {
                             "raw": "{{base_url}}/releases/barcode/5099749524224",
-                            "host": ["{{base_url}}"],
-                            "path": ["releases", "barcode", "5099749524224"],
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "releases",
+                                "barcode",
+                                "5099749524224"
+                            ],
                             "variable": [
                                 {
                                     "key": "barcode",
                                     "value": "5099749524224",
-                                    "description": "EAN/UPC barcode digits only"
+                                    "description": "EAN or UPC. Spaces and hyphens are ignored"
                                 }
                             ]
                         },
-                        "description": "Looks up a release by barcode. Result's `id` is saved to `{{discogs_id}}`.\n\nExample barcode: `5099749524224` (Pink Floyd – The Wall)."
-                    }
+                        "description": "Lists every vinyl pressing with a barcode, or an empty list. The first one's `id` is saved to `{{discogs_id}}`.\n\nThe UPC and EAN forms of the same number give the same list, up to 100 pressings each. There are no pages, so there is no `meta`.\n\n`library` says what the signed-in collector already has: the item ids to use for removing or moving the album, or null, and whether their collection has another pressing of it.\n\nExample barcode: `5099749524224`."
+                    },
+                    "response": [
+                        {
+                            "name": "Two pressings, one in the collection",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [
+                                    { "key": "Accept", "value": "application/json" }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/releases/barcode/5099749524224",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "releases",
+                                        "barcode",
+                                        "5099749524224"
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                { "key": "Content-Type", "value": "application/json" }
+                            ],
+                            "body": "{\n    \"data\": [\n        {\n            \"id\": 249504,\n            \"master_id\": 5460,\n            \"title\": \"London Calling\",\n            \"artist\": \"The Clash\",\n            \"year\": 1979,\n            \"cover_url\": \"https://example.com/cover.jpg\",\n            \"label\": \"CBS\",\n            \"catalog_number\": \"CLASH 3\",\n            \"country\": \"UK\",\n            \"format\": \"Vinyl, LP, Album\",\n            \"genres\": [\n                \"Rock\"\n            ],\n            \"styles\": [\n                \"Punk\"\n            ],\n            \"library\": {\n                \"collection_item_id\": 12,\n                \"wishlist_item_id\": null,\n                \"owns_other_pressing\": false\n            }\n        },\n        {\n            \"id\": 1234567,\n            \"master_id\": 5460,\n            \"title\": \"London Calling\",\n            \"artist\": \"The Clash\",\n            \"year\": 1979,\n            \"cover_url\": \"https://example.com/cover.jpg\",\n            \"label\": \"CBS\",\n            \"catalog_number\": \"CBS 88478\",\n            \"country\": \"Netherlands\",\n            \"format\": \"Vinyl, LP, Album\",\n            \"genres\": [\n                \"Rock\"\n            ],\n            \"styles\": [\n                \"Punk\"\n            ],\n            \"library\": {\n                \"collection_item_id\": null,\n                \"wishlist_item_id\": null,\n                \"owns_other_pressing\": true\n            }\n        }\n    ]\n}"
+                        },
+                        {
+                            "name": "No match",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [
+                                    { "key": "Accept", "value": "application/json" }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/releases/barcode/0000000000000",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "releases",
+                                        "barcode",
+                                        "0000000000000"
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                { "key": "Content-Type", "value": "application/json" }
+                            ],
+                            "body": "{\n    \"data\": []\n}"
+                        }
+                    ]
                 },
                 {
                     "name": "Release Detail",
@@ -262,7 +410,8 @@
                                     "pm.test('Status 200', () => pm.response.to.have.status(200));",
                                     "const json = pm.response.json();",
                                     "pm.test('Has title', () => pm.expect(json.data.title).to.be.a('string'));",
-                                    "pm.test('Has tracklist', () => pm.expect(json.data.tracklist).to.be.an('array'));"
+                                    "pm.test('Has sides', () => pm.expect(json.data.sides).to.be.an('array'));",
+                                    "pm.test('Says what the collector has', () => pm.expect(json.data.library).to.have.all.keys('collection_item_id', 'wishlist_item_id', 'owns_other_pressing'));"
                                 ],
                                 "type": "text/javascript"
                             }
@@ -270,14 +419,75 @@
                     ],
                     "request": {
                         "method": "GET",
-                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "header": [
+                            { "key": "Accept", "value": "application/json" }
+                        ],
                         "url": {
                             "raw": "{{base_url}}/releases/{{discogs_id}}",
-                            "host": ["{{base_url}}"],
-                            "path": ["releases", "{{discogs_id}}"]
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "releases",
+                                "{{discogs_id}}"
+                            ]
                         },
-                        "description": "Returns full detail for a release (tracklist, labels, formats, etc.). Uses `{{discogs_id}}` — run Search or Barcode Lookup first."
-                    }
+                        "description": "Returns an album with its tracks. Uses `{{discogs_id}}`, always a release id and never a master id. Run Search or Barcode Lookup first.\n\n`sides` groups the tracks. Tracks without a side are in a group whose `name` is null, and an album without tracks has no groups. `position` can be empty and `duration` can be null.\n\n`library` says what the signed-in collector already has: the item ids to use for removing or moving the album, or null, and whether their collection has another pressing of it."
+                    },
+                    "response": [
+                        {
+                            "name": "Tracks by side",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [
+                                    { "key": "Accept", "value": "application/json" }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/releases/249504",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "releases",
+                                        "249504"
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                { "key": "Content-Type", "value": "application/json" }
+                            ],
+                            "body": "{\n    \"data\": {\n        \"id\": 249504,\n        \"master_id\": 5460,\n        \"title\": \"London Calling\",\n        \"artist\": \"The Clash\",\n        \"year\": 1979,\n        \"cover_url\": \"https://example.com/cover.jpg\",\n        \"label\": \"CBS\",\n        \"catalog_number\": \"CLASH 3\",\n        \"country\": \"UK\",\n        \"format\": \"Vinyl, LP, Album\",\n        \"genres\": [\n            \"Rock\"\n        ],\n        \"styles\": [\n            \"Punk\"\n        ],\n        \"library\": {\n            \"collection_item_id\": null,\n            \"wishlist_item_id\": 5,\n            \"owns_other_pressing\": false\n        },\n        \"sides\": [\n            {\n                \"name\": \"A\",\n                \"tracks\": [\n                    {\n                        \"position\": \"A1\",\n                        \"title\": \"London Calling\",\n                        \"duration\": \"3:19\"\n                    },\n                    {\n                        \"position\": \"A2\",\n                        \"title\": \"Brand New Cadillac\",\n                        \"duration\": \"2:09\"\n                    }\n                ]\n            },\n            {\n                \"name\": \"B\",\n                \"tracks\": [\n                    {\n                        \"position\": \"B1\",\n                        \"title\": \"Hateful\",\n                        \"duration\": null\n                    }\n                ]\n            }\n        ]\n    }\n}"
+                        },
+                        {
+                            "name": "No sides",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [
+                                    { "key": "Accept", "value": "application/json" }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/releases/249504",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "releases",
+                                        "249504"
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                { "key": "Content-Type", "value": "application/json" }
+                            ],
+                            "body": "{\n    \"data\": {\n        \"id\": 249504,\n        \"master_id\": 5460,\n        \"title\": \"London Calling\",\n        \"artist\": \"The Clash\",\n        \"year\": 1979,\n        \"cover_url\": \"https://example.com/cover.jpg\",\n        \"label\": \"CBS\",\n        \"catalog_number\": \"CLASH 3\",\n        \"country\": \"UK\",\n        \"format\": \"Vinyl, LP, Album\",\n        \"genres\": [\n            \"Rock\"\n        ],\n        \"styles\": [\n            \"Punk\"\n        ],\n        \"library\": {\n            \"collection_item_id\": null,\n            \"wishlist_item_id\": null,\n            \"owns_other_pressing\": false\n        },\n        \"sides\": [\n            {\n                \"name\": null,\n                \"tracks\": [\n                    {\n                        \"position\": \"1\",\n                        \"title\": \"London Calling\",\n                        \"duration\": \"3:19\"\n                    }\n                ]\n            }\n        ]\n    }\n}"
+                        }
+                    ]
                 }
             ]
         },

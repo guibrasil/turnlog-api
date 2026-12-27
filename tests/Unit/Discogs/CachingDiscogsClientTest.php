@@ -86,20 +86,35 @@ it('caches release details', function (): void {
     expect($result['title'])->toBe('Dark Side');
 });
 
-it('stores search results under the correct cache key', function (): void {
+it('shares a search between different ways of typing it', function (): void {
     $inner = new FakeDiscogsClient;
     $inner->fakeSearch(['results' => [['id' => 1]], 'pagination' => []]);
-    $client = new CachingDiscogsClient($inner);
-    $client->searchReleases('dookie', 2);
+    $first = (new CachingDiscogsClient($inner))->searchReleases('Björk');
 
-    expect(Cache::has('discogs:search:dookie:2'))->toBeTrue();
+    $second = (new CachingDiscogsClient(new FakeDiscogsClient))->searchReleases(' BJÖRK ');
+
+    expect($second)->toBe($first);
 });
 
-it('stores release details under the correct cache key', function (): void {
+it('keeps every reply for one hour', function (Closure $ask): void {
+    $this->freezeTime();
     $inner = new FakeDiscogsClient;
-    $inner->fakeRelease(42, ['id' => 42, 'title' => 'Test']);
-    $client = new CachingDiscogsClient($inner);
-    $client->getRelease(42);
+    $inner->fakeSearch(['results' => [['id' => 1]], 'pagination' => []]);
+    $inner->fakeBarcode('5099748521828', ['results' => [['id' => 1]], 'pagination' => []]);
+    $inner->fakeRelease(1, ['id' => 1, 'title' => 'Old']);
+    $old = $ask(new CachingDiscogsClient($inner));
 
-    expect(Cache::has('discogs:release:42'))->toBeTrue();
-});
+    $changed = new FakeDiscogsClient;
+    $changed->fakeRelease(1, ['id' => 1, 'title' => 'New']);
+    $client = new CachingDiscogsClient($changed);
+
+    $this->travel(59)->minutes();
+    expect($ask($client))->toBe($old);
+
+    $this->travel(2)->minutes();
+    expect($ask($client))->not->toBe($old);
+})->with([
+    'search' => [fn (CachingDiscogsClient $client): array => $client->searchReleases('dookie')],
+    'barcode' => [fn (CachingDiscogsClient $client): array => $client->searchByBarcode('5099748521828')],
+    'details' => [fn (CachingDiscogsClient $client): array => $client->getRelease(1)],
+]);

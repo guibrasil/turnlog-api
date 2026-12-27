@@ -19,6 +19,12 @@ final class HttpDiscogsClient implements DiscogsClient
 {
     private const string BASE_URL = 'https://api.discogs.com';
 
+    /** The largest page Discogs allows. */
+    private const int MOST_RESULTS = 100;
+
+    /** Well under PHP's usual 30-second limit, so the app gets our error and not a crash. */
+    private const int SECONDS_TO_WAIT = 8;
+
     public function __construct(private readonly string $token) {}
 
     /** @return array<string, mixed> */
@@ -30,7 +36,7 @@ final class HttpDiscogsClient implements DiscogsClient
             'format' => 'Vinyl',
             'status' => 'Official',
             'page' => $page,
-        ]);
+        ])->pageOfResults();
     }
 
     /** @return array<string, mixed> */
@@ -39,23 +45,22 @@ final class HttpDiscogsClient implements DiscogsClient
         return $this->get('/database/search', [
             'barcode' => $barcode,
             'type' => 'release',
-        ]);
+            'format' => 'Vinyl',
+            'per_page' => self::MOST_RESULTS,
+        ])->results();
     }
 
     /** @return array<string, mixed> */
     public function getRelease(int $id): array
     {
-        return $this->get("/releases/{$id}");
+        return $this->get("/releases/{$id}")->release();
     }
 
-    /**
-     * @param  array<string, mixed>  $params
-     * @return array<string, mixed>
-     */
-    private function get(string $path, array $params = []): array
+    /** @param array<string, mixed> $params */
+    private function get(string $path, array $params = []): DiscogsReply
     {
         try {
-            return $this->buildClient()->get($path, $params)->json();
+            return new DiscogsReply($this->buildClient()->get($path, $params)->json());
         } catch (ConnectionException $e) {
             throw new DiscogsException('Could not connect to Discogs.', previous: $e);
         }
@@ -64,6 +69,7 @@ final class HttpDiscogsClient implements DiscogsClient
     private function buildClient(): PendingRequest
     {
         return Http::baseUrl(self::BASE_URL)
+            ->timeout(self::SECONDS_TO_WAIT)
             ->withHeaders([
                 'Authorization' => "Discogs token={$this->token}",
                 'User-Agent' => 'TurnLog/1.0 +https://github.com/guibrasil/turnlog-api',
