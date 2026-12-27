@@ -19,6 +19,7 @@ Route::patterns([
 Route::post('auth/email-codes', [EmailCodeController::class, 'store'])->middleware('throttle:email-codes');
 
 Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
+    Route::post('email-codes/verify', [EmailCodeController::class, 'verify']);
     Route::post('register', [AuthController::class, 'register']);
     Route::post('login', [AuthController::class, 'login']);
 

@@ -21,6 +21,8 @@ class EmailCode extends Model
 
     public const int RESEND_SECONDS = 30;
 
+    public const int MAX_ATTEMPTS = 5;
+
     public $timestamps = false;
 
     /** Needs the app key, because a plain hash of 6 digits is quick to guess. */

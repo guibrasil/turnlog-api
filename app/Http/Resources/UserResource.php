@@ -16,6 +16,9 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            'email_verified_at' => $this->email_verified_at?->toIso8601ZuluString(),
+            'providers' => $this->providers(),
+            'created_at' => $this->created_at->toIso8601ZuluString(),
         ];
     }
 }

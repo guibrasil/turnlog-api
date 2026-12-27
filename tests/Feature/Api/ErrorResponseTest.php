@@ -39,6 +39,9 @@ it('publishes a fixed set of codes', function (): void {
         'too_many_requests',
         'discogs_unavailable',
         'server_error',
+        'code_invalid',
+        'code_expired',
+        'code_attempts_exceeded',
     ]);
 });
 

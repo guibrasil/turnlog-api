@@ -41,6 +41,16 @@ class User extends Authenticatable
         return $this->hasManyThrough(WishlistItem::class, Wishlist::class);
     }
 
+    /**
+     * The ways this collector can sign in.
+     *
+     * @return array<int, string>
+     */
+    public function providers(): array
+    {
+        return $this->email_verified_at === null ? [] : ['email'];
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
