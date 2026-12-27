@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['wishlist_id', 'release_id'])]
+#[Fillable(['wishlist_id', 'release_id', 'created_at'])]
 class WishlistItem extends Model
 {
     /** @use HasFactory<WishlistItemFactory> */

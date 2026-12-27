@@ -9,6 +9,7 @@ use App\Http\Requests\ListLibraryRequest;
 use App\Http\Resources\LibraryItemResource;
 use App\Http\Resources\LibraryPageResource;
 use App\Models\User;
+use App\Services\LibraryMoveService;
 use App\Services\WishlistService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,10 @@ use Illuminate\Http\Response;
 
 class WishlistController extends Controller
 {
-    public function __construct(private readonly WishlistService $wishlistService) {}
+    public function __construct(
+        private readonly WishlistService $wishlistService,
+        private readonly LibraryMoveService $moveService,
+    ) {}
 
     public function index(ListLibraryRequest $request): LibraryPageResource
     {
@@ -38,13 +42,15 @@ class WishlistController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $discogsId = $request->filled('discogs_id') ? $request->integer('discogs_id') : null;
 
-        $item = $this->wishlistService->addRelease(
-            user: $user,
-            discogsId: $request->integer('discogs_id'),
-        );
+        $item = $request->filled('collection_item_id')
+            ? $this->moveService->toWishlist($user, $request->integer('collection_item_id'), $discogsId)
+            : $this->wishlistService->addRelease($user, $discogsId);
 
-        return (new LibraryItemResource($item))->response()->setStatusCode(201);
+        return (new LibraryItemResource($item))
+            ->response()
+            ->setStatusCode($item->wasRecentlyCreated ? 201 : 200);
     }
 
     public function destroy(Request $request, int $item): Response

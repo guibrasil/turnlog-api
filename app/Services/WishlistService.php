@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Discogs\DiscogsClient;
 use App\Enums\LibrarySort;
 use App\Enums\SortOrder;
-use App\Exceptions\DuplicateWishlistItemException;
-use App\Models\Release;
 use App\Models\User;
 use App\Models\Wishlist;
 use App\Models\WishlistItem;
@@ -17,10 +14,17 @@ use Illuminate\Pagination\LengthAwarePaginator;
 class WishlistService
 {
     public function __construct(
-        private readonly DiscogsClient $discogs,
-        private readonly ReleaseImporter $importer,
+        private readonly ReleaseService $releases,
         private readonly LibraryQuery $library,
     ) {}
+
+    public function wishlistOf(User $user): Wishlist
+    {
+        return Wishlist::firstOrCreate(
+            ['user_id' => $user->id],
+            ['name' => 'My Wishlist'],
+        );
+    }
 
     public function getItems(
         User $user,
@@ -29,31 +33,15 @@ class WishlistService
         ?string $search = null,
         int $page = 1,
     ): LengthAwarePaginator {
-        $wishlist = Wishlist::firstOrCreate(
-            ['user_id' => $user->id],
-            ['name' => 'My Wishlist'],
-        );
-
-        return $this->library->paginate($wishlist->items(), $sort, $order, $search, $page);
+        return $this->library->paginate($this->wishlistOf($user)->items(), $sort, $order, $search, $page);
     }
 
+    /** Returns the existing item when the album is already in the wishlist. */
     public function addRelease(User $user, int $discogsId): WishlistItem
     {
-        $wishlist = Wishlist::firstOrCreate(
-            ['user_id' => $user->id],
-            ['name' => 'My Wishlist'],
-        );
+        $release = $this->releases->find($discogsId);
 
-        $release = Release::where('discogs_id', $discogsId)->first()
-            ?? $this->importer->import($this->discogs->getRelease($discogsId));
-
-        if ($wishlist->items()->where('release_id', $release->id)->exists()) {
-            throw new DuplicateWishlistItemException(
-                "Release {$discogsId} is already in your wishlist.",
-            );
-        }
-
-        return $wishlist->items()->create(['release_id' => $release->id]);
+        return $this->wishlistOf($user)->items()->createOrFirst(['release_id' => $release->id]);
     }
 
     public function removeItem(User $user, int $itemId): void

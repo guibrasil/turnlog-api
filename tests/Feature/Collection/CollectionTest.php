@@ -240,21 +240,6 @@ describe('POST /collection/items', function (): void {
         $this->assertDatabaseHas('releases', ['discogs_id' => 249504]);
     });
 
-    it('returns 422 when the release is already in the collection', function (): void {
-        $release = Release::factory()->create();
-        $collection = Collection::factory()->create(['user_id' => $this->user->id]);
-        CollectionItem::factory()->create([
-            'collection_id' => $collection->id,
-            'release_id' => $release->id,
-        ]);
-
-        $this->actingAs($this->user)
-            ->postJson('/api/v1/collection/items', ['discogs_id' => $release->discogs_id])
-            ->assertUnprocessable()
-            ->assertJsonPath('error.code', 'validation_failed')
-            ->assertJsonPath('error.fields.discogs_id', ["Release {$release->discogs_id} is already in your collection."]);
-    });
-
     it('removes the wishlist item when wishlist_item_id is provided', function (): void {
         $release = Release::factory()->create();
         $wishlist = Wishlist::factory()->create(['user_id' => $this->user->id]);

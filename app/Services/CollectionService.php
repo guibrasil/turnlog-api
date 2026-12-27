@@ -4,25 +4,27 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Discogs\DiscogsClient;
 use App\Enums\LibrarySort;
 use App\Enums\SortOrder;
-use App\Exceptions\DuplicateCollectionItemException;
 use App\Models\Collection;
 use App\Models\CollectionItem;
-use App\Models\Release;
 use App\Models\User;
-use App\Models\WishlistItem;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\DB;
 
 class CollectionService
 {
     public function __construct(
-        private readonly DiscogsClient $discogs,
-        private readonly ReleaseImporter $importer,
+        private readonly ReleaseService $releases,
         private readonly LibraryQuery $library,
     ) {}
+
+    public function collectionOf(User $user): Collection
+    {
+        return Collection::firstOrCreate(
+            ['user_id' => $user->id],
+            ['name' => 'My Collection'],
+        );
+    }
 
     public function getItems(
         User $user,
@@ -31,42 +33,15 @@ class CollectionService
         ?string $search = null,
         int $page = 1,
     ): LengthAwarePaginator {
-        $collection = Collection::firstOrCreate(
-            ['user_id' => $user->id],
-            ['name' => 'My Collection'],
-        );
-
-        return $this->library->paginate($collection->items(), $sort, $order, $search, $page);
+        return $this->library->paginate($this->collectionOf($user)->items(), $sort, $order, $search, $page);
     }
 
-    public function addRelease(User $user, int $discogsId, ?int $wishlistItemId = null): CollectionItem
+    /** Returns the existing item when the album is already in the collection. */
+    public function addRelease(User $user, int $discogsId): CollectionItem
     {
-        return DB::transaction(function () use ($user, $discogsId, $wishlistItemId): CollectionItem {
-            $collection = Collection::firstOrCreate(
-                ['user_id' => $user->id],
-                ['name' => 'My Collection'],
-            );
+        $release = $this->releases->find($discogsId);
 
-            $release = Release::where('discogs_id', $discogsId)->first()
-                ?? $this->importer->import($this->discogs->getRelease($discogsId));
-
-            if ($collection->items()->where('release_id', $release->id)->exists()) {
-                throw new DuplicateCollectionItemException(
-                    "Release {$discogsId} is already in your collection.",
-                );
-            }
-
-            $item = $collection->items()->create(['release_id' => $release->id]);
-
-            if ($wishlistItemId !== null) {
-                WishlistItem::whereHas(
-                    'wishlist',
-                    fn ($q) => $q->where('user_id', $user->id),
-                )->findOrFail($wishlistItemId)->delete();
-            }
-
-            return $item;
-        });
+        return $this->collectionOf($user)->items()->createOrFirst(['release_id' => $release->id]);
     }
 
     public function removeItem(User $user, int $itemId): void
