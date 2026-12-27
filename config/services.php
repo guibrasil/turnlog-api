@@ -39,4 +39,9 @@ return [
         'token' => env('DISCOGS_TOKEN'),
     ],
 
+    // Tokens made for any other app are refused, so each server lists only its own apps.
+    'google' => [
+        'client_ids' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('GOOGLE_CLIENT_IDS'))))),
+    ],
+
 ];

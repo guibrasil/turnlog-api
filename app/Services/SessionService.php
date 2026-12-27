@@ -18,8 +18,13 @@ class SessionService
      */
     public function startWithConfirmedEmail(string $email, string $deviceName): UserSession
     {
+        return $this->start($this->ownerOfConfirmedEmail($email), $deviceName);
+    }
+
+    /** Finds or creates the account, under the same condition. */
+    public function ownerOfConfirmedEmail(string $email): User
+    {
         $user = User::firstOrCreate(['email' => $email]);
-        $isNewUser = $user->wasRecentlyCreated;
 
         if ($user->email_verified_at === null) {
             // Someone else could have signed up with this address before it was confirmed.
@@ -27,10 +32,15 @@ class SessionService
             $user->forceFill(['email_verified_at' => now()])->save();
         }
 
+        return $user;
+    }
+
+    public function start(User $user, string $deviceName): UserSession
+    {
         return new UserSession(
             token: $user->createToken($deviceName)->plainTextToken,
             user: $user,
-            isNewUser: $isNewUser,
+            isNewUser: $user->wasRecentlyCreated,
         );
     }
 

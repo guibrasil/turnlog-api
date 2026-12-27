@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailCodeController;
+use App\Http\Controllers\Auth\SocialSignInController;
 use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReleaseController;
@@ -22,6 +23,7 @@ Route::post('auth/email-codes', [EmailCodeController::class, 'store'])
 
 Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
     Route::post('email-codes/verify', [EmailCodeController::class, 'verify']);
+    Route::post('google', [SocialSignInController::class, 'google']);
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('logout', [AuthController::class, 'logout']);
