@@ -27,6 +27,7 @@ Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
     Route::get('profile', [ProfileController::class, 'show']);
     Route::patch('profile', [ProfileController::class, 'update']);
+    Route::get('profile/stats', [ProfileController::class, 'stats']);
 
     Route::prefix('collection')->group(function (): void {
         Route::get('/', [CollectionController::class, 'index']);
