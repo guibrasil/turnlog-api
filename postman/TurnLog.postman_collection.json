@@ -175,6 +175,53 @@
                         },
                         "description": "Returns the authenticated user's name, email, collection count, and wishlist count."
                     }
+                },
+                {
+                    "name": "Collection Stats",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const stats = pm.response.json().data;",
+                                    "pm.test('Has every field', () => pm.expect(stats).to.have.all.keys('collection_count', 'wishlist_count', 'decades', 'genres'));",
+                                    "pm.test('Decades run from oldest to newest', () => pm.expect(stats.decades.map(d => d.decade)).to.eql(stats.decades.map(d => d.decade).sort((a, b) => a - b)));",
+                                    "pm.test('Has five genres at most', () => pm.expect(stats.genres.length).to.be.at.most(5));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": {
+                            "raw": "{{base_url}}/profile/stats",
+                            "host": ["{{base_url}}"],
+                            "path": ["profile", "stats"]
+                        },
+                        "description": "Returns what the authenticated user's collection is made of.\n\n`decades` runs from oldest to newest. Decades with no records are left out, and so are records with no year. `genres` has the five most common, highest first, and alphabetical when the counts are equal. A record can count in more than one genre. The wishlist only counts in `wishlist_count`.\n\nAn empty collection returns zeros and empty lists."
+                    },
+                    "response": [
+                        {
+                            "name": "Collection stats",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [{ "key": "Accept", "value": "application/json" }],
+                                "url": {
+                                    "raw": "{{base_url}}/profile/stats",
+                                    "host": ["{{base_url}}"],
+                                    "path": ["profile", "stats"]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [{ "key": "Content-Type", "value": "application/json" }],
+                            "body": "{\n    \"data\": {\n        \"collection_count\": 4,\n        \"wishlist_count\": 2,\n        \"decades\": [\n            { \"decade\": 1950, \"count\": 1 },\n            { \"decade\": 1970, \"count\": 3 }\n        ],\n        \"genres\": [\n            { \"name\": \"Rock\", \"count\": 3 },\n            { \"name\": \"Jazz\", \"count\": 2 },\n            { \"name\": \"Electronic\", \"count\": 1 }\n        ]\n    }\n}"
+                        }
+                    ]
                 }
             ]
         },
