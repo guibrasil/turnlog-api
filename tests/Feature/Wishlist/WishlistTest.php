@@ -28,7 +28,7 @@ describe('GET /wishlist', function (): void {
             ->assertOk()
             ->assertJsonStructure([
                 'data' => [['id', 'added_at', 'release' => ['id', 'title', 'artist', 'year', 'cover_url']]],
-                'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+                'meta' => ['page', 'pages', 'per_page', 'total'],
             ])
             ->assertJsonPath('meta.total', 3);
     });
@@ -223,18 +223,6 @@ describe('POST /wishlist/items', function (): void {
             ->assertJsonPath('data.release.id', 249504);
 
         $this->assertDatabaseHas('releases', ['discogs_id' => 249504]);
-    });
-
-    it('returns 422 when the release is already in the wishlist', function (): void {
-        $release = Release::factory()->create();
-        $wishlist = Wishlist::factory()->create(['user_id' => $this->user->id]);
-        WishlistItem::factory()->create(['wishlist_id' => $wishlist->id, 'release_id' => $release->id]);
-
-        $this->actingAs($this->user)
-            ->postJson('/api/v1/wishlist/items', ['discogs_id' => $release->discogs_id])
-            ->assertUnprocessable()
-            ->assertJsonPath('error.code', 'validation_failed')
-            ->assertJsonPath('error.fields.discogs_id', ["Release {$release->discogs_id} is already in your wishlist."]);
     });
 
     it('returns 404 when the release does not exist on Discogs', function (): void {

@@ -22,10 +22,17 @@ class CachedReleaseResource extends JsonResource
     {
         return [
             'id' => $this->discogs_id,
+            'master_id' => $this->master_id,
             'title' => $this->title,
             'artist' => $this->artist,
             'year' => $this->year,
             'cover_url' => $this->cover_url,
+            'label' => $this->label,
+            'catalog_number' => $this->catalog_number,
+            'country' => $this->country,
+            'format' => $this->format,
+            'genres' => $this->genres ?? [],
+            'styles' => $this->styles ?? [],
             'in_collection' => $this->when($this->inCollection !== null, $this->inCollection),
             'in_wishlist' => $this->when($this->inWishlist !== null, $this->inWishlist),
         ];

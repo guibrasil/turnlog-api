@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Enums\LibrarySort;
+use App\Enums\SortOrder;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Pagination\LengthAwarePaginator;
+
+/**
+ * Searches, sorts and pages the items of a collection or a wishlist.
+ */
+class LibraryQuery
+{
+    private const int PER_PAGE = 50;
+
+    public function paginate(
+        HasMany $items,
+        LibrarySort $sort,
+        ?SortOrder $order = null,
+        ?string $search = null,
+        int $page = 1,
+    ): LengthAwarePaginator {
+        $table = $items->getRelated()->getTable();
+        $query = $items->getQuery()
+            ->select("{$table}.*")
+            ->join('releases', 'releases.id', '=', "{$table}.release_id")
+            ->with('release');
+
+        if ($search !== null) {
+            $this->search($query, $search);
+        }
+
+        $this->sort($query, $table, $sort, ($order ?? $sort->defaultOrder())->value);
+
+        return $query->paginate(perPage: self::PER_PAGE, page: $page);
+    }
+
+    private function search(Builder $query, string $search): void
+    {
+        $pattern = '%'.strtolower($search).'%';
+
+        $query->where(fn (Builder $query): Builder => $query
+            ->whereRaw('LOWER(releases.artist) LIKE ?', [$pattern])
+            ->orWhereRaw('LOWER(releases.title) LIKE ?', [$pattern]));
+    }
+
+    /** Every sort ends with the id, so that a record never moves between pages. */
+    private function sort(Builder $query, string $table, LibrarySort $sort, string $order): void
+    {
+        match ($sort) {
+            LibrarySort::AddedAt => $query
+                ->orderBy("{$table}.created_at", $order)
+                ->orderBy("{$table}.id", $order),
+            LibrarySort::Artist => $query
+                ->orderByRaw($this->withoutLetterLast('releases.sort_artist'))
+                ->orderBy('releases.sort_artist', $order)
+                ->orderBy('releases.sort_title')
+                ->orderBy("{$table}.id"),
+            LibrarySort::Title => $query
+                ->orderByRaw($this->withoutLetterLast('releases.sort_title'))
+                ->orderBy('releases.sort_title', $order)
+                ->orderBy('releases.sort_artist')
+                ->orderBy("{$table}.id"),
+            LibrarySort::Year => $query
+                ->orderByRaw('CASE WHEN releases.year IS NULL THEN 1 ELSE 0 END')
+                ->orderBy('releases.year', $order)
+                ->orderBy('releases.sort_title')
+                ->orderBy("{$table}.id"),
+        };
+    }
+
+    private function withoutLetterLast(string $column): string
+    {
+        return "CASE WHEN SUBSTR({$column}, 1, 1) BETWEEN 'a' AND 'z' THEN 0 ELSE 1 END";
+    }
+}

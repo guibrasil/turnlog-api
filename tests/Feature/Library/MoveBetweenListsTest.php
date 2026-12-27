@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Discogs\DiscogsClient;
+use App\Discogs\FakeDiscogsClient;
+use App\Models\Collection;
+use App\Models\CollectionItem;
+use App\Models\Release;
+use App\Models\User;
+use App\Models\Wishlist;
+use App\Models\WishlistItem;
+use Illuminate\Testing\TestResponse;
+
+beforeEach(function (): void {
+    $this->user = User::factory()->create();
+    $this->actingAs($this->user);
+    $this->app->instance(DiscogsClient::class, new FakeDiscogsClient);
+    $this->release = Release::factory()->create();
+    $this->wishlist = Wishlist::factory()->create(['user_id' => $this->user->id]);
+    $this->collection = Collection::factory()->create(['user_id' => $this->user->id]);
+    $this->travelTo('2026-12-27 10:00:00');
+});
+
+function wishedOn(string $date): WishlistItem
+{
+    return WishlistItem::factory()->create([
+        'wishlist_id' => test()->wishlist->id,
+        'release_id' => test()->release->id,
+        'created_at' => $date,
+    ]);
+}
+
+function owned(): CollectionItem
+{
+    return CollectionItem::factory()->create([
+        'collection_id' => test()->collection->id,
+        'release_id' => test()->release->id,
+        'created_at' => '2026-01-01 10:00:00',
+    ]);
+}
+
+function gotIt(int $wishlistItemId, ?int $discogsId = null): TestResponse
+{
+    return test()->postJson('/api/v1/collection/items', [
+        'discogs_id' => $discogsId ?? test()->release->discogs_id,
+        'wishlist_item_id' => $wishlistItemId,
+    ]);
+}
+
+function undo(int $collectionItemId, ?int $discogsId = null): TestResponse
+{
+    return test()->postJson('/api/v1/wishlist/items', array_filter([
+        'collection_item_id' => $collectionItemId,
+        'discogs_id' => $discogsId,
+    ]));
+}
+
+it('moves an album to the collection and back with its original date', function (): void {
+    $wishlistItem = wishedOn('2026-03-04 05:06:07');
+
+    // Twice, because the date must survive every round.
+    foreach (range(1, 2) as $round) {
+        $itemId = gotIt($wishlistItem->id)
+            ->assertCreated()
+            ->assertJsonPath('data.added_at', '2026-12-27T10:00:00Z')
+            ->assertJsonPath('data.release.id', $this->release->discogs_id)
+            ->json('data.id');
+        $this->assertDatabaseCount('wishlist_items', 0);
+
+        $wishlistItem->id = undo($itemId)
+            ->assertCreated()
+            ->assertJsonPath('data.added_at', '2026-03-04T05:06:07Z')
+            ->assertJsonPath('data.release.id', $this->release->discogs_id)
+            ->json('data.id');
+        $this->assertDatabaseCount('collection_items', 0);
+    }
+});
+
+it('returns the album to its place in the wishlist', function (): void {
+    $older = WishlistItem::factory()->create(['wishlist_id' => $this->wishlist->id, 'created_at' => '2026-01-01']);
+    $moved = wishedOn('2026-02-01');
+    $newer = WishlistItem::factory()->create(['wishlist_id' => $this->wishlist->id, 'created_at' => '2026-03-01']);
+
+    $restoredId = undo(gotIt($moved->id)->json('data.id'))->json('data.id');
+
+    expect($this->getJson('/api/v1/wishlist')->json('data.*.id'))->toBe([$newer->id, $restoredId, $older->id]);
+});
+
+it('keeps the existing collection item when the album is already there', function (): void {
+    $item = owned();
+
+    gotIt(wishedOn('2026-03-04 05:06:07')->id)
+        ->assertOk()
+        ->assertJsonPath('data.id', $item->id)
+        ->assertJsonPath('data.added_at', '2026-01-01T10:00:00Z');
+    $this->assertDatabaseCount('wishlist_items', 0);
+
+    undo($item->id)->assertCreated()->assertJsonPath('data.added_at', '2026-03-04T05:06:07Z');
+});
+
+it('adds an album that was never on the wishlist with the current date', function (): void {
+    undo(owned()->id)->assertCreated()->assertJsonPath('data.added_at', '2026-12-27T10:00:00Z');
+
+    $this->assertDatabaseCount('collection_items', 0);
+});
+
+it('keeps the existing wishlist item when an undo finds one', function (): void {
+    $wishlistItem = wishedOn('2026-03-04 05:06:07');
+
+    undo(owned()->id)->assertOk()->assertJsonPath('data.id', $wishlistItem->id);
+
+    $this->assertDatabaseCount('collection_items', 0);
+});
+
+it('returns the same item when a move is repeated', function (): void {
+    $wishlistItemId = wishedOn('2026-03-04 05:06:07')->id;
+    $itemId = gotIt($wishlistItemId)->json('data.id');
+
+    gotIt($wishlistItemId)->assertOk()->assertJsonPath('data.id', $itemId);
+
+    $restoredId = undo($itemId, $this->release->discogs_id)->json('data.id');
+    undo($itemId, $this->release->discogs_id)->assertOk()->assertJsonPath('data.id', $restoredId);
+});
+
+it('returns 404 when the item to move is gone or never existed', function (): void {
+    gotIt(999)->assertNotFound();
+    undo(999)->assertNotFound();
+    undo(999, $this->release->discogs_id)->assertNotFound();
+    undo(999, 123)->assertNotFound();
+
+    $this->assertDatabaseCount('collection_items', 0);
+    $this->assertDatabaseCount('wishlist_items', 0);
+});
+
+it('rejects an item that is a different album', function (?int $discogsId): void {
+    $discogsId ??= Release::factory()->create()->discogs_id;
+    $wishlistItem = wishedOn('2026-03-04 05:06:07');
+    gotIt($wishlistItem->id, $discogsId)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['wishlist_item_id'], 'error.fields');
+
+    $wishlistItem->delete();
+    undo(owned()->id, $discogsId)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['collection_item_id'], 'error.fields');
+
+    $this->assertDatabaseCount('collection_items', 1);
+    $this->assertDatabaseCount('wishlist_items', 0);
+})->with(['another saved album' => null, 'an album we never saved' => 123]);
+
+it('never moves an item of another collector', function (): void {
+    $theirWish = WishlistItem::factory()->create(['release_id' => $this->release->id]);
+    $theirItem = CollectionItem::factory()->create(['release_id' => $this->release->id]);
+
+    gotIt($theirWish->id)->assertNotFound();
+    undo($theirItem->id)->assertNotFound();
+    undo($theirItem->id, $this->release->discogs_id)->assertNotFound();
+
+    $this->assertModelExists($theirWish);
+    $this->assertModelExists($theirItem);
+    $this->assertDatabaseCount('collection_items', 1);
+    $this->assertDatabaseCount('wishlist_items', 1);
+});
+
+it('changes neither list when a move fails halfway', function (): void {
+    WishlistItem::deleting(fn () => throw new RuntimeException('Failure'));
+    CollectionItem::deleting(fn () => throw new RuntimeException('Failure'));
+
+    $wishlistItem = wishedOn('2026-03-04 05:06:07');
+    gotIt($wishlistItem->id)->assertServerError();
+    $this->assertModelExists($wishlistItem);
+    $this->assertDatabaseCount('collection_items', 0);
+
+    $wishlistItem->newQuery()->delete();
+    $item = owned();
+    undo($item->id)->assertServerError();
+    $this->assertModelExists($item);
+    $this->assertDatabaseCount('wishlist_items', 0);
+});
+
+it('needs an album or an item to add to the wishlist', function (): void {
+    $this->postJson('/api/v1/wishlist/items')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['discogs_id'], 'error.fields');
+});

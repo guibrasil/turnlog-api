@@ -1,0 +1,153 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\Collection;
+use App\Models\CollectionItem;
+use App\Models\Release;
+use App\Models\User;
+use App\Models\Wishlist;
+use App\Models\WishlistItem;
+
+beforeEach(function (): void {
+    $this->user = User::factory()->create();
+    $this->actingAs($this->user);
+});
+
+/** @param array<string, mixed> $release */
+function saveToList(string $list, User $user, array $release = [], ?string $addedAt = null): CollectionItem|WishlistItem
+{
+    $parent = $list === 'collection'
+        ? Collection::firstOrCreate(['user_id' => $user->id])
+        : Wishlist::firstOrCreate(['user_id' => $user->id]);
+    $item = $parent->items()->make(['release_id' => Release::factory()->create($release)->id]);
+    $item->created_at = $addedAt ?? now();
+    $item->save();
+
+    return $item;
+}
+
+dataset('lists', ['collection', 'wishlist']);
+
+it('returns exactly the contract', function (string $list): void {
+    $item = saveToList($list, $this->user, [
+        'discogs_id' => 249504,
+        'master_id' => 5460,
+        'title' => 'London Calling',
+        'artist' => 'The Clash',
+        'year' => 1979,
+        'cover_url' => 'https://example.com/cover.jpg',
+        'label' => 'CBS',
+        'catalog_number' => 'CLASH 3',
+        'country' => 'UK',
+        'format' => 'Vinyl, LP, Album',
+        'genres' => ['Rock'],
+        'styles' => ['Punk'],
+    ], addedAt: '2026-12-27 10:00:00');
+
+    $this->getJson("/api/v1/{$list}?sort=artist")->assertOk()->assertExactJson([
+        'data' => [[
+            'id' => $item->id,
+            'added_at' => '2026-12-27T10:00:00Z',
+            'section' => 'C',
+            'release' => [
+                'id' => 249504,
+                'master_id' => 5460,
+                'title' => 'London Calling',
+                'artist' => 'The Clash',
+                'year' => 1979,
+                'cover_url' => 'https://example.com/cover.jpg',
+                'label' => 'CBS',
+                'catalog_number' => 'CLASH 3',
+                'country' => 'UK',
+                'format' => 'Vinyl, LP, Album',
+                'genres' => ['Rock'],
+                'styles' => ['Punk'],
+            ],
+        ]],
+        'meta' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'total' => 1],
+    ]);
+})->with('lists');
+
+it('returns every field when the details are unknown', function (string $list): void {
+    saveToList($list, $this->user, ['year' => null, 'cover_url' => null]);
+
+    $release = $this->getJson("/api/v1/{$list}")->assertOk()->json('data.0.release');
+
+    expect($release)
+        ->toHaveKeys(['master_id', 'year', 'cover_url', 'label', 'catalog_number', 'country', 'format'])
+        ->label->toBeNull()
+        ->genres->toBe([])
+        ->styles->toBe([]);
+})->with('lists');
+
+it('sorts by artist without the article, with other names last', function (string $list): void {
+    foreach (['2Pac', 'Édith Piaf', 'The Cure', 'björk', 'A Tribe Called Quest', 'Zappa', 'The The'] as $artist) {
+        saveToList($list, $this->user, ['artist' => $artist]);
+    }
+
+    $response = $this->getJson("/api/v1/{$list}?sort=artist")->assertOk();
+    expect($response->json('data.*.release.artist'))
+        ->toBe(['björk', 'The Cure', 'Édith Piaf', 'The The', 'A Tribe Called Quest', 'Zappa', '2Pac'])
+        ->and($response->json('data.*.section'))->toBe(['B', 'C', 'E', 'T', 'T', 'Z', '#']);
+
+    $response = $this->getJson("/api/v1/{$list}?sort=artist&order=desc")->assertOk();
+    expect($response->json('data.*.section'))->toBe(['Z', 'T', 'T', 'E', 'C', 'B', '#']);
+})->with('lists');
+
+it('sorts by title with the article', function (string $list): void {
+    foreach (['zebra', '1999', 'Équateur', 'The Wall', 'Aja'] as $title) {
+        saveToList($list, $this->user, ['title' => $title]);
+    }
+
+    $response = $this->getJson("/api/v1/{$list}?sort=title")->assertOk();
+
+    expect($response->json('data.*.release.title'))->toBe(['Aja', 'Équateur', 'The Wall', 'zebra', '1999'])
+        ->and($response->json('data.*.section'))->toBe(['A', 'E', 'T', 'Z', '#']);
+})->with('lists');
+
+it('sorts by year in decades, with unknown years last', function (string $list): void {
+    foreach ([null, 1979, 2003, 1970] as $year) {
+        saveToList($list, $this->user, ['year' => $year]);
+    }
+
+    $response = $this->getJson("/api/v1/{$list}?sort=year")->assertOk();
+    expect($response->json('data.*.release.year'))->toBe([1970, 1979, 2003, null])
+        ->and($response->json('data.*.section'))->toBe(['1970s', '1970s', '2000s', 'Unknown']);
+
+    $response = $this->getJson("/api/v1/{$list}?sort=year&order=desc")->assertOk();
+    expect($response->json('data.*.release.year'))->toBe([2003, 1979, 1970, null]);
+})->with('lists');
+
+it('has empty sections when sorted by date added', function (string $list): void {
+    saveToList($list, $this->user);
+
+    $this->getJson("/api/v1/{$list}")->assertOk()->assertJsonPath('data.0.section', '');
+})->with('lists');
+
+it('returns pages of 50 without repeating or skipping records', function (string $list, string $sort): void {
+    foreach (range(1, 101) as $ignored) {
+        saveToList($list, $this->user, ['artist' => 'Same', 'title' => 'Same', 'year' => 1979], '2026-12-27 10:00:00');
+    }
+
+    $pages = collect([1, 2, 3])->map(
+        fn (int $page): array => $this->getJson("/api/v1/{$list}?sort={$sort}&page={$page}")
+            ->assertOk()
+            ->assertJsonPath('meta', ['page' => $page, 'pages' => 3, 'per_page' => 50, 'total' => 101])
+            ->json('data.*.id'),
+    );
+
+    expect($pages->map(fn (array $ids): int => count($ids))->all())->toBe([50, 50, 1])
+        ->and($pages->flatten()->unique())->toHaveCount(101);
+})->with('lists')->with(['added_at', 'artist', 'title', 'year']);
+
+it('never shows the records of another collector', function (string $list): void {
+    saveToList($list, User::factory()->create(), ['artist' => 'The Clash']);
+
+    foreach (['', '?q=clash', '?sort=artist'] as $query) {
+        $this->getJson("/api/v1/{$list}{$query}")
+            ->assertOk()
+            ->assertJsonPath('data', [])
+            ->assertJsonPath('meta', ['page' => 1, 'pages' => 1, 'per_page' => 50, 'total' => 0]);
+    }
+})->with('lists');

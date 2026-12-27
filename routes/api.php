@@ -9,6 +9,12 @@ use App\Http\Controllers\ReleaseController;
 use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
 
+// Longer numbers don't fit an integer, so they can't be the id of anything.
+Route::patterns([
+    'item' => '[0-9]{1,18}',
+    'discogsId' => '[0-9]{1,18}',
+]);
+
 Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
     Route::post('register', [AuthController::class, 'register']);
     Route::post('login', [AuthController::class, 'login']);
@@ -38,7 +44,6 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
         Route::get('search', [ReleaseController::class, 'search']);
         Route::get('barcode/{barcode}', [ReleaseController::class, 'barcode'])
             ->where('barcode', '[0-9]+');
-        Route::get('{discogsId}', [ReleaseController::class, 'show'])
-            ->where('discogsId', '[0-9]+');
+        Route::get('{discogsId}', [ReleaseController::class, 'show']);
     });
 });

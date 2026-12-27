@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Discogs\DiscogsClient;
-use App\Exceptions\DuplicateWishlistItemException;
-use App\Models\Release;
+use App\Enums\LibrarySort;
+use App\Enums\SortOrder;
 use App\Models\User;
 use App\Models\Wishlist;
 use App\Models\WishlistItem;
@@ -15,66 +14,34 @@ use Illuminate\Pagination\LengthAwarePaginator;
 class WishlistService
 {
     public function __construct(
-        private readonly DiscogsClient $discogs,
-        private readonly ReleaseImporter $importer,
+        private readonly ReleaseService $releases,
+        private readonly LibraryQuery $library,
     ) {}
+
+    public function wishlistOf(User $user): Wishlist
+    {
+        return Wishlist::firstOrCreate(
+            ['user_id' => $user->id],
+            ['name' => 'My Wishlist'],
+        );
+    }
 
     public function getItems(
         User $user,
+        LibrarySort $sort = LibrarySort::AddedAt,
+        ?SortOrder $order = null,
+        ?string $search = null,
         int $page = 1,
-        string $sort = 'added_at',
-        ?string $order = null,
-        ?string $q = null,
     ): LengthAwarePaginator {
-        $order ??= $sort === 'added_at' ? 'desc' : 'asc';
-
-        $wishlist = Wishlist::firstOrCreate(
-            ['user_id' => $user->id],
-            ['name' => 'My Wishlist'],
-        );
-
-        $query = $wishlist->items()
-            ->select('wishlist_items.*')
-            ->join('releases', 'releases.id', '=', 'wishlist_items.release_id');
-
-        if ($q !== null && $q !== '') {
-            $search = '%'.strtolower($q).'%';
-            $query->where(function ($inner) use ($search): void {
-                $inner->whereRaw('LOWER(releases.artist) LIKE ?', [$search])
-                    ->orWhereRaw('LOWER(releases.title) LIKE ?', [$search]);
-            });
-        }
-
-        $column = match ($sort) {
-            'artist' => 'releases.artist',
-            'title' => 'releases.title',
-            'year' => 'releases.year',
-            default => 'wishlist_items.created_at',
-        };
-
-        return $query
-            ->with('release')
-            ->orderBy($column, $order)
-            ->paginate(perPage: 20, page: $page);
+        return $this->library->paginate($this->wishlistOf($user)->items(), $sort, $order, $search, $page);
     }
 
+    /** Returns the existing item when the album is already in the wishlist. */
     public function addRelease(User $user, int $discogsId): WishlistItem
     {
-        $wishlist = Wishlist::firstOrCreate(
-            ['user_id' => $user->id],
-            ['name' => 'My Wishlist'],
-        );
+        $release = $this->releases->find($discogsId);
 
-        $release = Release::where('discogs_id', $discogsId)->first()
-            ?? $this->importer->import($this->discogs->getRelease($discogsId));
-
-        if ($wishlist->items()->where('release_id', $release->id)->exists()) {
-            throw new DuplicateWishlistItemException(
-                "Release {$discogsId} is already in your wishlist.",
-            );
-        }
-
-        return $wishlist->items()->create(['release_id' => $release->id]);
+        return $this->wishlistOf($user)->items()->createOrFirst(['release_id' => $release->id]);
     }
 
     public function removeItem(User $user, int $itemId): void

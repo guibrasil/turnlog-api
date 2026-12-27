@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['collection_id', 'release_id'])]
+#[Fillable(['collection_id', 'release_id', 'wishlisted_at'])]
 class CollectionItem extends Model
 {
     /** @use HasFactory<CollectionItemFactory> */
@@ -24,5 +24,13 @@ class CollectionItem extends Model
     public function release(): BelongsTo
     {
         return $this->belongsTo(Release::class);
+    }
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'wishlisted_at' => 'datetime',
+        ];
     }
 }

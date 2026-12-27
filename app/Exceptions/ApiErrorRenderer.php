@@ -31,11 +31,6 @@ final class ApiErrorRenderer
 
         return match (true) {
             $e instanceof ValidationException => $this->respond(ErrorCode::ValidationFailed, fields: $e->errors()),
-            $e instanceof DuplicateCollectionItemException,
-            $e instanceof DuplicateWishlistItemException => $this->respond(
-                ErrorCode::ValidationFailed,
-                fields: ['discogs_id' => [$e->getMessage()]],
-            ),
             $e instanceof AuthenticationException => $this->respond(ErrorCode::Unauthenticated),
             $e instanceof ReleaseNotFoundException,
             $e instanceof DiscogsNotFoundException => $this->respond(ErrorCode::NotFound),
