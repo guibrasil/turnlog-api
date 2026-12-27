@@ -8,22 +8,9 @@ use App\Models\User;
 
 class ProfileService
 {
-    /** @param array<string, mixed> $data */
-    public function update(User $user, array $data): User
+    public function rename(User $user, string $name): User
     {
-        if (isset($data['name'])) {
-            $user->name = $data['name'];
-        }
-
-        if (isset($data['email'])) {
-            $user->email = $data['email'];
-        }
-
-        if (isset($data['password'])) {
-            $user->password = $data['password'];
-        }
-
-        $user->save();
+        $user->update(['name' => $name]);
 
         return $user;
     }

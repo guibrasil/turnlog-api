@@ -3,94 +3,49 @@
 declare(strict_types=1);
 
 use App\Models\User;
-
-describe('register', function (): void {
-    it('creates a user and returns a token', function (): void {
-        $this->postJson('/api/v1/auth/register', [
-            'name' => 'Gui',
-            'email' => 'gui@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
-        ])
-            ->assertCreated()
-            ->assertJsonStructure([
-                'data' => ['token', 'type', 'user' => ['id', 'name', 'email']],
-            ]);
-
-        $this->assertDatabaseHas('users', ['email' => 'gui@example.com']);
-    });
-
-    it('rejects a duplicate email', function (): void {
-        User::factory()->create(['email' => 'gui@example.com']);
-
-        $this->postJson('/api/v1/auth/register', [
-            'name' => 'Gui',
-            'email' => 'gui@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
-        ])->assertUnprocessable();
-    });
-
-    it('requires password confirmation', function (): void {
-        $this->postJson('/api/v1/auth/register', [
-            'name' => 'Gui',
-            'email' => 'gui@example.com',
-            'password' => 'password',
-        ])->assertUnprocessable();
-    });
-
-    it('requires all fields', function (): void {
-        $this->postJson('/api/v1/auth/register', [])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['name', 'email', 'password'], 'error.fields');
-    });
-});
-
-describe('login', function (): void {
-    it('returns a token for valid credentials', function (): void {
-        $user = User::factory()->create();
-
-        $this->postJson('/api/v1/auth/login', [
-            'email' => $user->email,
-            'password' => 'password',
-        ])
-            ->assertOk()
-            ->assertJsonStructure([
-                'data' => ['token', 'type', 'user' => ['id', 'name', 'email']],
-            ]);
-    });
-
-    it('rejects wrong credentials', function (): void {
-        $user = User::factory()->create();
-
-        $this->postJson('/api/v1/auth/login', [
-            'email' => $user->email,
-            'password' => 'wrong-password',
-        ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email'], 'error.fields');
-    });
-
-    it('requires all fields', function (): void {
-        $this->postJson('/api/v1/auth/login', [])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email', 'password'], 'error.fields');
-    });
-});
+use Illuminate\Support\Facades\DB;
 
 describe('logout', function (): void {
-    it('revokes the current token', function (): void {
+    it('revokes only the current token', function (): void {
         $user = User::factory()->create();
-        $token = $user->createToken('api')->plainTextToken;
+        $user->createToken('iPad');
+        $token = $user->createToken('iPhone')->plainTextToken;
 
-        $this->withToken($token)
-            ->postJson('/api/v1/auth/logout')
-            ->assertNoContent();
+        $this->withToken($token)->postJson('/api/v1/auth/logout')->assertNoContent();
 
-        expect($user->tokens()->count())->toBe(0);
+        expect($user->tokens()->pluck('name')->all())->toBe(['iPad']);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/v1/profile')->assertUnauthorized();
     });
 
     it('requires authentication', function (): void {
         $this->postJson('/api/v1/auth/logout')->assertUnauthorized();
+    });
+});
+
+describe('passwords', function (): void {
+    it('can no longer be used to sign up or sign in', function (string $uri): void {
+        $this->postJson($uri, [
+            'name' => 'Alex',
+            'email' => 'alex@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertNotFound();
+
+        $this->assertDatabaseCount('users', 0);
+    })->with(['/api/v1/auth/register', '/api/v1/auth/login']);
+
+    it('are erased from older accounts, and nothing else changes', function (): void {
+        DB::table('users')->insert([
+            'name' => 'Alex',
+            'email' => 'alex@example.com',
+            'password' => 'hash',
+            'created_at' => '2026-09-20 10:00:00',
+        ]);
+        $before = (array) DB::table('users')->sole();
+
+        (require database_path('migrations/2026_12_27_140003_erase_passwords.php'))->up();
+
+        expect((array) DB::table('users')->sole())->toBe([...$before, 'password' => null]);
     });
 });

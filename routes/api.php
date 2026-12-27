@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\EmailCodeController;
 use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReleaseController;
@@ -15,9 +16,10 @@ Route::patterns([
     'discogsId' => '[0-9]{1,18}',
 ]);
 
+Route::post('auth/email-codes', [EmailCodeController::class, 'store'])->middleware('throttle:email-codes');
+
 Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
-    Route::post('register', [AuthController::class, 'register']);
-    Route::post('login', [AuthController::class, 'login']);
+    Route::post('email-codes/verify', [EmailCodeController::class, 'verify']);
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('logout', [AuthController::class, 'logout']);

@@ -39,6 +39,9 @@ it('publishes a fixed set of codes', function (): void {
         'too_many_requests',
         'discogs_unavailable',
         'server_error',
+        'code_invalid',
+        'code_expired',
+        'code_attempts_exceeded',
     ]);
 });
 
@@ -67,31 +70,32 @@ it('returns not_found for a missing record without naming the model', function (
 });
 
 it('returns validation_failed with the reasons for each field', function (): void {
-    $this->postJson('/api/v1/auth/login', ['email' => 'not-an-email'])
+    $this->postJson('/api/v1/auth/email-codes/verify', ['email' => 'not-an-email'])
         ->assertUnprocessable()
         ->assertExactJson(['error' => [
             'code' => 'validation_failed',
             'message' => ErrorCode::ValidationFailed->message(),
             'fields' => [
                 'email' => ['The email field must be a valid email address.'],
-                'password' => ['The password field is required.'],
+                'code' => ['The code field is required.'],
+                'device_name' => ['The device name field is required.'],
             ],
         ]]);
 });
 
 it('returns too_many_requests with a Retry-After header', function (): void {
     foreach (range(1, 10) as $attempt) {
-        $this->postJson('/api/v1/auth/login')->assertUnprocessable();
+        $this->postJson('/api/v1/auth/email-codes/verify')->assertUnprocessable();
     }
 
-    $response = $this->postJson('/api/v1/auth/login');
+    $response = $this->postJson('/api/v1/auth/email-codes/verify');
 
     assertPlainError($response, 429, ErrorCode::TooManyRequests);
     expect((int) $response->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(60);
 });
 
 it('returns bad_request with the original status for other client errors', function (): void {
-    $response = $this->getJson('/api/v1/auth/login');
+    $response = $this->getJson('/api/v1/auth/email-codes/verify');
 
     assertPlainError($response, 405, ErrorCode::BadRequest);
     $response->assertHeader('Allow', 'POST');

@@ -114,4 +114,19 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | App Review
+    |--------------------------------------------------------------------------
+    |
+    | One address that signs in with a fixed 6-digit code, for Apple's reviewers.
+    | It is off unless both are set. Use an address that has no other purpose.
+    |
+    */
+
+    'app_review' => [
+        'email' => env('APP_REVIEW_EMAIL'),
+        'code' => env('APP_REVIEW_CODE'),
+    ],
+
 ];

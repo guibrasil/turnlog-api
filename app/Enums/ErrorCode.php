@@ -17,6 +17,9 @@ enum ErrorCode: string
     case TooManyRequests = 'too_many_requests';
     case DiscogsUnavailable = 'discogs_unavailable';
     case ServerError = 'server_error';
+    case CodeInvalid = 'code_invalid';
+    case CodeExpired = 'code_expired';
+    case CodeAttemptsExceeded = 'code_attempts_exceeded';
 
     public static function fromStatus(int $status): self
     {
@@ -38,7 +41,10 @@ enum ErrorCode: string
             self::Unauthenticated => 401,
             self::Forbidden => 403,
             self::NotFound => 404,
-            self::ValidationFailed => 422,
+            self::ValidationFailed,
+            self::CodeInvalid,
+            self::CodeExpired,
+            self::CodeAttemptsExceeded => 422,
             self::TooManyRequests => 429,
             self::DiscogsUnavailable => 502,
             self::ServerError => 500,
@@ -56,6 +62,9 @@ enum ErrorCode: string
             self::TooManyRequests => 'Too many requests. Please try again soon.',
             self::DiscogsUnavailable => 'Discogs is not available right now. Please try again later.',
             self::ServerError => 'Something went wrong. Please try again later.',
+            self::CodeInvalid => 'This code is not correct.',
+            self::CodeExpired => 'This code has expired. Please ask for a new one.',
+            self::CodeAttemptsExceeded => 'Too many wrong tries. Please ask for a new code.',
         };
     }
 }

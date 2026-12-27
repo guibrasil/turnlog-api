@@ -7,7 +7,6 @@ use App\Models\CollectionItem;
 use App\Models\User;
 use App\Models\Wishlist;
 use App\Models\WishlistItem;
-use Illuminate\Support\Facades\Hash;
 
 it('returns the authenticated user profile with zero counts for a new user', function (): void {
     $user = User::factory()->create(['name' => 'Gui', 'email' => 'gui@example.com']);
@@ -60,73 +59,57 @@ describe('PATCH /profile', function (): void {
         expect($user->fresh()->name)->toBe('New Name');
     });
 
-    it('updates the email', function (): void {
-        $user = User::factory()->create(['email' => 'old@example.com']);
+    it('returns the user of the session with the two counts', function (): void {
+        $this->travelTo('2026-12-27 10:00:00');
+        $user = User::factory()->create(['email' => 'alex@example.com']);
 
         $this->actingAs($user)
-            ->patchJson('/api/v1/profile', ['email' => 'new@example.com'])
+            ->patchJson('/api/v1/profile', ['name' => 'Alex'])
             ->assertOk()
-            ->assertJsonPath('data.email', 'new@example.com');
-
-        expect($user->fresh()->email)->toBe('new@example.com');
+            ->assertExactJson(['data' => [
+                'id' => $user->id,
+                'name' => 'Alex',
+                'email' => 'alex@example.com',
+                'email_verified_at' => '2026-12-27T10:00:00Z',
+                'providers' => ['email'],
+                'created_at' => '2026-12-27T10:00:00Z',
+                'collection_count' => 0,
+                'wishlist_count' => 0,
+            ]]);
     });
 
-    it('updates the password', function (): void {
-        $user = User::factory()->create(['password' => Hash::make('oldpassword')]);
+    it('refuses to change the email, and then changes nothing', function (string $email): void {
+        $user = User::factory()->create(['name' => 'Alex', 'email' => 'alex@example.com']);
 
         $this->actingAs($user)
-            ->patchJson('/api/v1/profile', [
-                'current_password' => 'oldpassword',
-                'password' => 'newpassword',
-                'password_confirmation' => 'newpassword',
-            ])
-            ->assertOk();
-
-        expect(Hash::check('newpassword', $user->fresh()->password))->toBeTrue();
-    });
-
-    it('rejects a password update when current_password is wrong', function (): void {
-        $user = User::factory()->create(['password' => Hash::make('correctpassword')]);
-
-        $this->actingAs($user)
-            ->patchJson('/api/v1/profile', [
-                'current_password' => 'wrongpassword',
-                'password' => 'newpassword',
-                'password_confirmation' => 'newpassword',
-            ])
+            ->patchJson('/api/v1/profile', ['name' => 'Sam', 'email' => $email])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['current_password'], 'error.fields');
-    });
-
-    it('rejects a password update without current_password', function (): void {
-        $user = User::factory()->create();
-
-        $this->actingAs($user)
-            ->patchJson('/api/v1/profile', [
-                'password' => 'newpassword',
-                'password_confirmation' => 'newpassword',
-            ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['current_password'], 'error.fields');
-    });
-
-    it('rejects an email already taken by another user', function (): void {
-        User::factory()->create(['email' => 'taken@example.com']);
-        $user = User::factory()->create();
-
-        $this->actingAs($user)
-            ->patchJson('/api/v1/profile', ['email' => 'taken@example.com'])
-            ->assertUnprocessable()
+            ->assertJsonPath('error.code', 'validation_failed')
             ->assertJsonValidationErrors(['email'], 'error.fields');
-    });
 
-    it('allows keeping the same email', function (): void {
-        $user = User::factory()->create(['email' => 'mine@example.com']);
+        expect($user->fresh())->name->toBe('Alex')->email->toBe('alex@example.com');
+    })->with(['another email' => 'new@example.com', 'the same email' => 'alex@example.com']);
+
+    it('ignores a password', function (): void {
+        $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->patchJson('/api/v1/profile', ['email' => 'mine@example.com'])
+            ->patchJson('/api/v1/profile', ['name' => 'Alex', 'password' => 'new-password'])
             ->assertOk();
+
+        expect($user->fresh()->password)->toBeNull();
     });
+
+    it('needs a name', function (mixed $name): void {
+        $user = User::factory()->create(['name' => 'Alex']);
+
+        $this->actingAs($user)
+            ->patchJson('/api/v1/profile', ['name' => $name])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['name'], 'error.fields');
+
+        expect($user->fresh()->name)->toBe('Alex');
+    })->with(['none' => null, 'only spaces' => '   ', 'too long' => str_repeat('a', 256), 'a list' => [['Alex']]]);
 
     it('requires authentication', function (): void {
         $this->patchJson('/api/v1/profile', ['name' => 'Ghost'])->assertUnauthorized();
