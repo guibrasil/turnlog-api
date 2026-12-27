@@ -30,7 +30,7 @@ final class HttpDiscogsClient implements DiscogsClient
             'format' => 'Vinyl',
             'status' => 'Official',
             'page' => $page,
-        ]);
+        ])->pageOfResults();
     }
 
     /** @return array<string, mixed> */
@@ -39,23 +39,20 @@ final class HttpDiscogsClient implements DiscogsClient
         return $this->get('/database/search', [
             'barcode' => $barcode,
             'type' => 'release',
-        ]);
+        ])->results();
     }
 
     /** @return array<string, mixed> */
     public function getRelease(int $id): array
     {
-        return $this->get("/releases/{$id}");
+        return $this->get("/releases/{$id}")->release();
     }
 
-    /**
-     * @param  array<string, mixed>  $params
-     * @return array<string, mixed>
-     */
-    private function get(string $path, array $params = []): array
+    /** @param array<string, mixed> $params */
+    private function get(string $path, array $params = []): DiscogsReply
     {
         try {
-            return $this->buildClient()->get($path, $params)->json();
+            return new DiscogsReply($this->buildClient()->get($path, $params)->json());
         } catch (ConnectionException $e) {
             throw new DiscogsException('Could not connect to Discogs.', previous: $e);
         }
