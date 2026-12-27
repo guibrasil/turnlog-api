@@ -6,14 +6,6 @@ use App\Discogs\FakeDiscogsClient;
 use App\Services\ReleaseImporter;
 use App\Services\ReleaseService;
 
-function makeService(): ReleaseService
-{
-    return new ReleaseService(
-        new FakeDiscogsClient,
-        new ReleaseImporter,
-    );
-}
-
 function fakeResults(array $items): array
 {
     return ['results' => $items, 'pagination' => []];
@@ -28,10 +20,10 @@ it('keeps a single result when all share the same master_id', function (): void 
     ]));
 
     $service = new ReleaseService($fake, new ReleaseImporter);
-    $results = $service->search('dookie')['results'];
+    $results = $service->search('dookie')->releases;
 
     expect($results)->toHaveCount(1);
-    expect($results[0]['id'])->toBe(1);
+    expect($results[0]->discogs_id)->toBe(1);
 });
 
 it('keeps one result per distinct master_id', function (): void {
@@ -44,10 +36,10 @@ it('keeps one result per distinct master_id', function (): void {
     ]));
 
     $service = new ReleaseService($fake, new ReleaseImporter);
-    $results = $service->search('green day')['results'];
+    $results = $service->search('green day')->releases;
 
     expect($results)->toHaveCount(2);
-    expect(array_column($results, 'id'))->toBe([1, 3]);
+    expect($results->pluck('discogs_id')->all())->toBe([1, 3]);
 });
 
 it('always keeps results that have no master_id', function (): void {
@@ -59,7 +51,7 @@ it('always keeps results that have no master_id', function (): void {
     ]));
 
     $service = new ReleaseService($fake, new ReleaseImporter);
-    $results = $service->search('test')['results'];
+    $results = $service->search('test')->releases;
 
     expect($results)->toHaveCount(3);
 });
@@ -70,5 +62,17 @@ it('returns an empty array when there are no results', function (): void {
 
     $service = new ReleaseService($fake, new ReleaseImporter);
 
-    expect($service->search('nothing')['results'])->toBeEmpty();
+    expect($service->search('nothing')->releases)->toBeEmpty();
+});
+
+it('does not merge albums whose master_id is 0', function (): void {
+    $fake = new FakeDiscogsClient;
+    $fake->fakeSearch(fakeResults([
+        ['id' => 1, 'title' => 'Standalone A', 'master_id' => 0],
+        ['id' => 2, 'title' => 'Standalone B', 'master_id' => 0],
+    ]));
+
+    $results = (new ReleaseService($fake, new ReleaseImporter))->search('test')->releases;
+
+    expect($results->pluck('discogs_id')->all())->toBe([1, 2]);
 });

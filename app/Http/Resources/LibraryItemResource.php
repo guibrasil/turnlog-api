@@ -27,7 +27,7 @@ class LibraryItemResource extends JsonResource
             'id' => $this->id,
             'added_at' => $this->created_at->toIso8601ZuluString(),
             'section' => $this->sort->section($this->release),
-            'release' => new CachedReleaseResource($this->release),
+            'release' => new ReleaseResource($this->release),
         ];
     }
 }

@@ -5,10 +5,8 @@ declare(strict_types=1);
 use App\Discogs\DiscogsClient;
 use App\Discogs\FakeDiscogsClient;
 use App\Exceptions\Discogs\DiscogsNotFoundException;
-use App\Models\Collection;
 use App\Models\Release;
 use App\Models\User;
-use App\Models\Wishlist;
 
 beforeEach(function (): void {
     $this->fake = new FakeDiscogsClient;
@@ -23,10 +21,14 @@ it('returns full release detail from the local cache', function (): void {
         'artist' => 'Pink Floyd',
         'year' => 1973,
         'cover_url' => 'https://example.com/cover.jpg',
+        'master_id' => 10362,
+        'label' => 'Harvest',
+        'catalog_number' => 'SHVL 804',
+        'country' => 'UK',
+        'format' => 'Vinyl, LP, Album',
+        'genres' => ['Rock'],
+        'styles' => ['Prog Rock', 'Psychedelic Rock'],
         'raw' => [
-            'labels' => [['name' => 'Harvest']],
-            'genres' => ['Rock'],
-            'styles' => ['Prog Rock', 'Psychedelic Rock'],
             'tracklist' => [
                 ['type_' => 'track', 'position' => 'A1', 'title' => 'Speak to Me', 'duration' => '1:30'],
                 ['type_' => 'track', 'position' => 'A2', 'title' => 'Breathe', 'duration' => '2:43'],
@@ -43,7 +45,11 @@ it('returns full release detail from the local cache', function (): void {
         ->assertJsonPath('data.title', 'The Dark Side of the Moon')
         ->assertJsonPath('data.artist', 'Pink Floyd')
         ->assertJsonPath('data.year', 1973)
+        ->assertJsonPath('data.master_id', 10362)
         ->assertJsonPath('data.label', 'Harvest')
+        ->assertJsonPath('data.catalog_number', 'SHVL 804')
+        ->assertJsonPath('data.country', 'UK')
+        ->assertJsonPath('data.format', 'Vinyl, LP, Album')
         ->assertJsonPath('data.cover_url', 'https://example.com/cover.jpg')
         ->assertJsonPath('data.genres', ['Rock'])
         ->assertJsonPath('data.styles', ['Prog Rock', 'Psychedelic Rock'])
@@ -129,29 +135,19 @@ it('returns 404 when the release does not exist on Discogs', function (): void {
         ->assertJsonPath('error.code', 'not_found');
 });
 
-it('returns in_collection true when the release is in the user\'s collection', function (): void {
-    $release = Release::factory()->create(['discogs_id' => 249504, 'raw' => []]);
-    $collection = Collection::factory()->create(['user_id' => $this->user->id]);
-    $collection->items()->create(['release_id' => $release->id]);
+it('copes with an album that has only an id and a title', function (array $broken): void {
+    $this->fake->fakeRelease(1, ['id' => 1, 'title' => 'Untitled', ...$broken]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/v1/releases/249504')
+        ->getJson('/api/v1/releases/1')
         ->assertOk()
-        ->assertJsonPath('data.in_collection', true)
-        ->assertJsonPath('data.in_wishlist', false);
-});
-
-it('returns in_wishlist true when the release is in the user\'s wishlist', function (): void {
-    $release = Release::factory()->create(['discogs_id' => 249504, 'raw' => []]);
-    $wishlist = Wishlist::factory()->create(['user_id' => $this->user->id]);
-    $wishlist->items()->create(['release_id' => $release->id]);
-
-    $this->actingAs($this->user)
-        ->getJson('/api/v1/releases/249504')
-        ->assertOk()
-        ->assertJsonPath('data.in_collection', false)
-        ->assertJsonPath('data.in_wishlist', true);
-});
+        ->assertJsonPath('data.artist', 'Unknown Artist')
+        ->assertJsonPath('data.cover_url', null);
+})->with([
+    'nothing else' => [[]],
+    'wrong types' => [['artists' => [['name' => ['x']]], 'images' => 'x', 'tracklist' => 'x']],
+    'lists of the wrong things' => [['artists' => ['x'], 'images' => ['x'], 'tracklist' => ['x']]],
+]);
 
 it('requires authentication', function (): void {
     $this->getJson('/api/v1/releases/249504')->assertUnauthorized();

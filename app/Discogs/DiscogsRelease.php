@@ -17,6 +17,52 @@ final readonly class DiscogsRelease
     /** @param array<string, mixed> $raw */
     public function __construct(private array $raw) {}
 
+    /**
+     * Reads a search result, which holds the same details under other names.
+     *
+     * @param  array<string, mixed>  $result
+     */
+    public static function fromSearchResult(array $result): self
+    {
+        $title = is_string($result['title'] ?? null) ? $result['title'] : '';
+        [$artist, $album] = str_contains($title, ' - ') ? explode(' - ', $title, 2) : ['', $title];
+
+        return new self([
+            'id' => $result['id'] ?? null,
+            'master_id' => $result['master_id'] ?? null,
+            'title' => $album,
+            'artists' => [['name' => $artist]],
+            'year' => $result['year'] ?? null,
+            'images' => [['uri' => $result['cover_image'] ?? null], ['uri' => $result['thumb'] ?? null]],
+            'labels' => [['name' => data_get($result, 'label.0'), 'catno' => $result['catno'] ?? null]],
+            'country' => $result['country'] ?? null,
+            'formats' => ($result['formats'] ?? []) ?: [['descriptions' => $result['format'] ?? null]],
+            'genres' => $result['genre'] ?? null,
+            'styles' => $result['style'] ?? null,
+        ]);
+    }
+
+    public function title(): ?string
+    {
+        return $this->text($this->raw['title'] ?? null);
+    }
+
+    public function artist(): ?string
+    {
+        return $this->text(data_get($this->raw, 'artists.0.name'));
+    }
+
+    /** The primary image, or else the first one with an address. */
+    public function coverUrl(): ?string
+    {
+        $images = $this->raw['images'] ?? null;
+
+        return collect(is_array($images) ? $images : [])
+            ->filter(fn (mixed $image): bool => $this->text(data_get($image, 'uri')) !== null)
+            ->sortBy(fn (array $image): int => ($image['type'] ?? null) === 'primary' ? 0 : 1)
+            ->value('uri');
+    }
+
     /** Discogs sends 0 when the year is unknown. */
     public function year(): ?int
     {

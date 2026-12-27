@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Discogs\DiscogsClient;
+use App\Discogs\DiscogsRelease;
 use App\Exceptions\ReleaseNotFoundException;
 use App\Models\Release;
+use Illuminate\Support\Collection;
 
 class ReleaseService
 {
@@ -15,13 +17,23 @@ class ReleaseService
         private readonly ReleaseImporter $importer,
     ) {}
 
-    /** @return array<string, mixed> */
-    public function search(string $query, int $page = 1): array
+    /** Shows one pressing of each album, the first that Discogs lists. */
+    public function search(string $query, int $page = 1): ReleaseSearchPage
     {
         $response = $this->discogs->searchReleases($query, $page);
-        $response['results'] = $this->deduplicateByMaster($response['results'] ?? []);
+        $pagination = $response['pagination'] ?? [];
 
-        return $response;
+        return new ReleaseSearchPage(
+            releases: $this->readResults($response)
+                ->unique(fn (Release $release): string => $release->master_id === null
+                    ? "release {$release->discogs_id}"
+                    : "master {$release->master_id}")
+                ->values(),
+            page: $pagination['page'] ?? 1,
+            pages: $pagination['pages'] ?? 1,
+            perPage: $pagination['per_page'] ?? 50,
+            total: $pagination['items'] ?? 0,
+        );
     }
 
     public function find(int $discogsId): Release
@@ -51,32 +63,24 @@ class ReleaseService
     }
 
     /**
-     * Keep the first result per master release; results with no master_id are always kept.
+     * Search results are not saved: they become a record only when opened or added.
      *
-     * @param  array<int, array<string, mixed>>  $results
-     * @return array<int, array<string, mixed>>
+     * @param  array<string, mixed>  $response
+     * @return Collection<int, Release>
      */
-    private function deduplicateByMaster(array $results): array
+    private function readResults(array $response): Collection
     {
-        $seen = [];
+        return collect($response['results'] ?? [])->map(function (array $result): Release {
+            $release = DiscogsRelease::fromSearchResult($result);
 
-        return array_values(array_filter(
-            $results,
-            function (array $result) use (&$seen): bool {
-                $masterId = $result['master_id'] ?? null;
-
-                if ($masterId === null) {
-                    return true;
-                }
-
-                if (isset($seen[$masterId])) {
-                    return false;
-                }
-
-                $seen[$masterId] = true;
-
-                return true;
-            },
-        ));
+            return new Release([
+                'discogs_id' => $result['id'],
+                'title' => $release->title() ?? '',
+                'artist' => $release->artist() ?? '',
+                'year' => $release->year(),
+                'cover_url' => $release->coverUrl(),
+                ...$release->details(),
+            ]);
+        });
     }
 }

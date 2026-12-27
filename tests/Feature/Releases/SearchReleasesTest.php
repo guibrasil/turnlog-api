@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 use App\Discogs\DiscogsClient;
 use App\Discogs\FakeDiscogsClient;
-use App\Models\Collection;
-use App\Models\Release;
 use App\Models\User;
-use App\Models\Wishlist;
 
 beforeEach(function (): void {
     $this->fake = new FakeDiscogsClient;
@@ -129,30 +126,75 @@ it('returns null year when the field is absent', function (): void {
         ->assertJsonPath('data.0.year', null);
 });
 
-it('does not expose raw Discogs fields', function (): void {
+it('returns the same release fields as the collection', function (array $format): void {
     $this->fake->fakeSearch([
         'results' => [[
-            'id' => 1,
-            'title' => 'A - B',
+            'id' => 249504,
+            'master_id' => 5460,
+            'title' => 'The Clash - London Calling',
+            'year' => '1979',
             'thumb' => 'https://example.com/thumb.jpg',
             'cover_image' => 'https://example.com/cover.jpg',
-            'genre' => ['Rock'],
-            'format' => ['Vinyl'],
+            'label' => ['CBS', 'Other'],
+            'catno' => 'CBS CLASH 3',
             'country' => 'UK',
-            'master_id' => 12345,
-            'resource_url' => 'https://api.discogs.com/releases/1',
+            'genre' => ['Rock'],
+            'style' => ['Punk'],
+            'resource_url' => 'https://api.discogs.com/releases/249504',
+            ...$format,
         ]],
         'pagination' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'items' => 1],
     ]);
 
-    $response = $this->actingAs(User::factory()->create())
-        ->getJson('/api/v1/releases/search?q=test')
-        ->assertOk();
+    $this->actingAs(User::factory()->create())
+        ->getJson('/api/v1/releases/search?q=clash')
+        ->assertOk()
+        ->assertExactJson([
+            'data' => [[
+                'id' => 249504,
+                'master_id' => 5460,
+                'title' => 'London Calling',
+                'artist' => 'The Clash',
+                'year' => 1979,
+                'cover_url' => 'https://example.com/cover.jpg',
+                'label' => 'CBS',
+                'catalog_number' => 'CBS CLASH 3',
+                'country' => 'UK',
+                'format' => 'Vinyl, LP, Album',
+                'genres' => ['Rock'],
+                'styles' => ['Punk'],
+                'library' => [
+                    'collection_item_id' => null,
+                    'wishlist_item_id' => null,
+                    'owns_other_pressing' => false,
+                ],
+            ]],
+            'meta' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'total' => 1],
+        ]);
+})->with([
+    'formats in detail' => [[
+        'format' => ['Vinyl', 'LP', 'Album', 'CD'],
+        'formats' => [['name' => 'Vinyl', 'descriptions' => ['LP', 'Album']], ['name' => 'CD']],
+    ]],
+    'only a list of formats' => [['format' => ['Vinyl', 'LP', 'Album']]],
+]);
 
-    expect($response->json('data.0'))->not->toHaveKeys([
-        'thumb', 'cover_image', 'genre', 'format', 'country', 'master_id', 'resource_url',
-    ]);
-});
+it('copes with results that have only an id and a title', function (array $broken): void {
+    $this->fake->fakeSearch(['results' => [['id' => 1, 'title' => 'A - B', ...$broken]], 'pagination' => []]);
+
+    $this->actingAs(User::factory()->create())
+        ->getJson('/api/v1/releases/search?q=test')
+        ->assertOk()
+        ->assertJsonPath('data.0.title', 'B')
+        ->assertJsonPath('data.0.cover_url', null)
+        ->assertJsonPath('data.0.label', null)
+        ->assertJsonPath('data.0.format', null)
+        ->assertJsonPath('data.0.genres', []);
+})->with([
+    'nothing else' => [[]],
+    'empty values' => [['year' => '', 'cover_image' => '', 'thumb' => '', 'label' => [], 'format' => [], 'formats' => [], 'genre' => []]],
+    'wrong types' => [['year' => [], 'cover_image' => [], 'thumb' => 5, 'label' => 'x', 'format' => 'x', 'formats' => 'x', 'genre' => 'x']],
+]);
 
 it('includes pagination metadata', function (): void {
     $this->fake->fakeSearch([
@@ -185,53 +227,4 @@ it('rejects an invalid page value', function (): void {
 it('requires authentication', function (): void {
     $this->getJson('/api/v1/releases/search?q=pink+floyd')
         ->assertUnauthorized();
-});
-
-it('marks a result as in_collection when the release is owned', function (): void {
-    $user = User::factory()->create();
-    $release = Release::factory()->create(['discogs_id' => 249504]);
-    $collection = Collection::factory()->create(['user_id' => $user->id]);
-    $collection->items()->create(['release_id' => $release->id]);
-
-    $this->fake->fakeSearch([
-        'results' => [['id' => 249504, 'title' => 'Pink Floyd - The Dark Side Of The Moon']],
-        'pagination' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'items' => 1],
-    ]);
-
-    $this->actingAs($user)
-        ->getJson('/api/v1/releases/search?q=pink+floyd')
-        ->assertOk()
-        ->assertJsonPath('data.0.in_collection', true)
-        ->assertJsonPath('data.0.in_wishlist', false);
-});
-
-it('marks a result as in_wishlist when the release is wishlisted', function (): void {
-    $user = User::factory()->create();
-    $release = Release::factory()->create(['discogs_id' => 249504]);
-    $wishlist = Wishlist::factory()->create(['user_id' => $user->id]);
-    $wishlist->items()->create(['release_id' => $release->id]);
-
-    $this->fake->fakeSearch([
-        'results' => [['id' => 249504, 'title' => 'Pink Floyd - The Dark Side Of The Moon']],
-        'pagination' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'items' => 1],
-    ]);
-
-    $this->actingAs($user)
-        ->getJson('/api/v1/releases/search?q=pink+floyd')
-        ->assertOk()
-        ->assertJsonPath('data.0.in_collection', false)
-        ->assertJsonPath('data.0.in_wishlist', true);
-});
-
-it('returns in_collection false and in_wishlist false for a release not owned', function (): void {
-    $this->fake->fakeSearch([
-        'results' => [['id' => 249504, 'title' => 'Pink Floyd - The Dark Side Of The Moon']],
-        'pagination' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'items' => 1],
-    ]);
-
-    $this->actingAs(User::factory()->create())
-        ->getJson('/api/v1/releases/search?q=pink+floyd')
-        ->assertOk()
-        ->assertJsonPath('data.0.in_collection', false)
-        ->assertJsonPath('data.0.in_wishlist', false);
 });
