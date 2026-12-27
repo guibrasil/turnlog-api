@@ -29,7 +29,7 @@ it('finds a release by barcode, imports it, and returns the cached record', func
     ]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/barcode/5099748521828')
+        ->getJson('/api/v1/releases/barcode/5099748521828')
         ->assertOk()
         ->assertJsonPath('data.id', 4947580)
         ->assertJsonPath('data.title', 'OK Computer')
@@ -58,7 +58,7 @@ it('returns the cached release without calling getRelease a second time', functi
     // fakeRelease intentionally not configured — getRelease would throw if called
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/barcode/5099748521828')
+        ->getJson('/api/v1/releases/barcode/5099748521828')
         ->assertOk()
         ->assertJsonPath('data.title', 'OK Computer');
 
@@ -79,7 +79,7 @@ it('extracts the primary image as cover_url', function (): void {
     ]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/barcode/1234567890')
+        ->getJson('/api/v1/releases/barcode/1234567890')
         ->assertJsonPath('data.cover_url', 'https://example.com/front.jpg');
 });
 
@@ -87,14 +87,14 @@ it('returns 404 when the barcode has no Discogs match', function (): void {
     $this->fake->fakeBarcode('0000000000000', ['results' => [], 'pagination' => []]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/barcode/0000000000000')
+        ->getJson('/api/v1/releases/barcode/0000000000000')
         ->assertNotFound()
-        ->assertJsonPath('message', 'No release found for barcode 0000000000000.');
+        ->assertJsonPath('error.code', 'not_found');
 });
 
 it('returns 404 for a non-numeric barcode', function (): void {
     $this->actingAs($this->user)
-        ->getJson('/api/releases/barcode/NOTABARCODE')
+        ->getJson('/api/v1/releases/barcode/NOTABARCODE')
         ->assertNotFound();
 });
 
@@ -109,7 +109,7 @@ it('returns in_collection true when the release is in the user\'s collection', f
     ]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/barcode/5099748521828')
+        ->getJson('/api/v1/releases/barcode/5099748521828')
         ->assertOk()
         ->assertJsonPath('data.in_collection', true)
         ->assertJsonPath('data.in_wishlist', false);
@@ -126,13 +126,13 @@ it('returns in_wishlist true when the release is in the user\'s wishlist', funct
     ]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/barcode/5099748521828')
+        ->getJson('/api/v1/releases/barcode/5099748521828')
         ->assertOk()
         ->assertJsonPath('data.in_collection', false)
         ->assertJsonPath('data.in_wishlist', true);
 });
 
 it('requires authentication', function (): void {
-    $this->getJson('/api/releases/barcode/5099748521828')
+    $this->getJson('/api/v1/releases/barcode/5099748521828')
         ->assertUnauthorized();
 });

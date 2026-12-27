@@ -2,7 +2,7 @@
     "info": {
         "_postman_id": "turnlog-api",
         "name": "TurnLog API",
-        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Register (or Login) — token is captured automatically\n2. Search releases or scan a barcode — `discogs_id` is captured from the first result\n3. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n4. Remove or move items as needed\n\n**Variables managed automatically:**\n- `token` — set on Register / Login\n- `discogs_id` — set on Search (first result) and Barcode Lookup\n- `item_id` — set on Add to Collection\n- `wishlist_item_id` — set on Add to Wishlist\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api` for local or `https://turnlog-api-production.up.railway.app/api` for Railway.",
+        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Register (or Login) — token is captured automatically\n2. Search releases or scan a barcode — `discogs_id` is captured from the first result\n3. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n4. Remove or move items as needed\n\n**Variables managed automatically:**\n- `token` — set on Register / Login\n- `discogs_id` — set on Search (first result) and Barcode Lookup\n- `item_id` — set on Add to Collection\n- `wishlist_item_id` — set on Add to Wishlist\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found` |\n| 422 | `validation_failed` |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable` |\n| Other 5xx | `server_error` |",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "auth": {
@@ -18,9 +18,9 @@
     "variable": [
         {
             "key": "base_url",
-            "value": "http://localhost:8000/api",
+            "value": "http://localhost:8000/api/v1",
             "type": "string",
-            "description": "Local: http://localhost:8000/api | Dev: https://turnlog-api-dev-production.up.railway.app/api | Production: https://turnlog-api-production-53cb.up.railway.app/api"
+            "description": "Local: http://localhost:8000/api/v1 | Dev: https://turnlog-api-dev-production.up.railway.app/api/v1 | Production: https://turnlog-api.guibrasilmed.com/api/v1"
         },
         {
             "key": "token",
@@ -126,7 +126,7 @@
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                                    "pm.test('Status 204', () => pm.response.to.have.status(204));"
                                 ],
                                 "type": "text/javascript"
                             }
@@ -354,7 +354,7 @@
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                                    "pm.test('Status 204', () => pm.response.to.have.status(204));"
                                 ],
                                 "type": "text/javascript"
                             }
@@ -446,7 +446,7 @@
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                                    "pm.test('Status 204', () => pm.response.to.have.status(204));"
                                 ],
                                 "type": "text/javascript"
                             }

@@ -24,7 +24,7 @@ describe('GET /collection', function (): void {
         CollectionItem::factory()->count(3)->create(['collection_id' => $collection->id]);
 
         $this->actingAs($this->user)
-            ->getJson('/api/collection')
+            ->getJson('/api/v1/collection')
             ->assertOk()
             ->assertJsonStructure([
                 'data' => [['id', 'added_at', 'release' => ['id', 'title', 'artist', 'year', 'cover_url']]],
@@ -35,7 +35,7 @@ describe('GET /collection', function (): void {
 
     it('auto-creates a collection and returns empty data for a new user', function (): void {
         $this->actingAs($this->user)
-            ->getJson('/api/collection')
+            ->getJson('/api/v1/collection')
             ->assertOk()
             ->assertJsonPath('data', [])
             ->assertJsonPath('meta.total', 0);
@@ -44,7 +44,7 @@ describe('GET /collection', function (): void {
     });
 
     it('requires authentication', function (): void {
-        $this->getJson('/api/collection')->assertUnauthorized();
+        $this->getJson('/api/v1/collection')->assertUnauthorized();
     });
 });
 
@@ -60,7 +60,7 @@ describe('GET /collection — sort & search', function (): void {
         $second = CollectionItem::factory()->create(['collection_id' => $collection->id]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/collection')
+            ->getJson('/api/v1/collection')
             ->assertOk();
 
         expect($response->json('data.0.id'))->toBe($second->id)
@@ -79,7 +79,7 @@ describe('GET /collection — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/collection?sort=artist')
+            ->getJson('/api/v1/collection?sort=artist')
             ->assertOk();
 
         expect($response->json('data.0.release.artist'))->toBe('Arca')
@@ -99,7 +99,7 @@ describe('GET /collection — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/collection?sort=year&order=asc')
+            ->getJson('/api/v1/collection?sort=year&order=asc')
             ->assertOk();
 
         expect($response->json('data.0.release.year'))->toBe(1990)
@@ -117,7 +117,7 @@ describe('GET /collection — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/collection?sort=year&order=desc')
+            ->getJson('/api/v1/collection?sort=year&order=desc')
             ->assertOk();
 
         expect($response->json('data.0.release.year'))->toBe(2000)
@@ -134,7 +134,7 @@ describe('GET /collection — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/collection?q=radiohead')
+            ->getJson('/api/v1/collection?q=radiohead')
             ->assertOk();
 
         expect($response->json('meta.total'))->toBe(1)
@@ -151,7 +151,7 @@ describe('GET /collection — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/collection?q=ok+computer')
+            ->getJson('/api/v1/collection?q=ok+computer')
             ->assertOk();
 
         expect($response->json('meta.total'))->toBe(1)
@@ -164,7 +164,7 @@ describe('GET /collection — sort & search', function (): void {
         $collection->items()->create(['release_id' => $release->id]);
 
         $this->actingAs($this->user)
-            ->getJson('/api/collection?q=RADIOHEAD')
+            ->getJson('/api/v1/collection?q=RADIOHEAD')
             ->assertOk()
             ->assertJsonPath('meta.total', 1);
     });
@@ -174,23 +174,23 @@ describe('GET /collection — sort & search', function (): void {
         CollectionItem::factory()->count(2)->create(['collection_id' => $collection->id]);
 
         $this->actingAs($this->user)
-            ->getJson('/api/collection?q=zzznomatch')
+            ->getJson('/api/v1/collection?q=zzznomatch')
             ->assertOk()
             ->assertJsonPath('meta.total', 0);
     });
 
     it('rejects an invalid sort value', function (): void {
         $this->actingAs($this->user)
-            ->getJson('/api/collection?sort=invalid')
+            ->getJson('/api/v1/collection?sort=invalid')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['sort']);
+            ->assertJsonValidationErrors(['sort'], 'error.fields');
     });
 
     it('rejects an invalid order value', function (): void {
         $this->actingAs($this->user)
-            ->getJson('/api/collection?order=random')
+            ->getJson('/api/v1/collection?order=random')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['order']);
+            ->assertJsonValidationErrors(['order'], 'error.fields');
     });
 });
 
@@ -201,7 +201,7 @@ describe('POST /collection/items', function (): void {
         $release = Release::factory()->create();
 
         $this->actingAs($this->user)
-            ->postJson('/api/collection/items', ['discogs_id' => $release->discogs_id])
+            ->postJson('/api/v1/collection/items', ['discogs_id' => $release->discogs_id])
             ->assertCreated()
             ->assertJsonPath('data.release.id', $release->discogs_id);
 
@@ -216,9 +216,9 @@ describe('POST /collection/items', function (): void {
         $this->app->instance(DiscogsClient::class, $fake);
 
         $this->actingAs($this->user)
-            ->postJson('/api/collection/items', ['discogs_id' => 999999999])
+            ->postJson('/api/v1/collection/items', ['discogs_id' => 999999999])
             ->assertNotFound()
-            ->assertJsonFragment(['message' => 'Release not found on Discogs.']);
+            ->assertJsonPath('error.code', 'not_found');
     });
 
     it('imports and adds a release from Discogs when not in local cache', function (): void {
@@ -233,7 +233,7 @@ describe('POST /collection/items', function (): void {
         $this->app->instance(DiscogsClient::class, $fake);
 
         $this->actingAs($this->user)
-            ->postJson('/api/collection/items', ['discogs_id' => 249504])
+            ->postJson('/api/v1/collection/items', ['discogs_id' => 249504])
             ->assertCreated()
             ->assertJsonPath('data.release.id', 249504);
 
@@ -249,9 +249,10 @@ describe('POST /collection/items', function (): void {
         ]);
 
         $this->actingAs($this->user)
-            ->postJson('/api/collection/items', ['discogs_id' => $release->discogs_id])
+            ->postJson('/api/v1/collection/items', ['discogs_id' => $release->discogs_id])
             ->assertUnprocessable()
-            ->assertJsonPath('message', "Release {$release->discogs_id} is already in your collection.");
+            ->assertJsonPath('error.code', 'validation_failed')
+            ->assertJsonPath('error.fields.discogs_id', ["Release {$release->discogs_id} is already in your collection."]);
     });
 
     it('removes the wishlist item when wishlist_item_id is provided', function (): void {
@@ -263,7 +264,7 @@ describe('POST /collection/items', function (): void {
         ]);
 
         $this->actingAs($this->user)
-            ->postJson('/api/collection/items', [
+            ->postJson('/api/v1/collection/items', [
                 'discogs_id' => $release->discogs_id,
                 'wishlist_item_id' => $wishlistItem->id,
             ])
@@ -278,7 +279,7 @@ describe('POST /collection/items', function (): void {
         $otherWishlistItem = WishlistItem::factory()->create(['release_id' => $release->id]);
 
         $this->actingAs($this->user)
-            ->postJson('/api/collection/items', [
+            ->postJson('/api/v1/collection/items', [
                 'discogs_id' => $release->discogs_id,
                 'wishlist_item_id' => $otherWishlistItem->id,
             ])
@@ -289,7 +290,7 @@ describe('POST /collection/items', function (): void {
     });
 
     it('requires authentication', function (): void {
-        $this->postJson('/api/collection/items', [])->assertUnauthorized();
+        $this->postJson('/api/v1/collection/items', [])->assertUnauthorized();
     });
 });
 
@@ -301,7 +302,7 @@ describe('DELETE /collection/items/{item}', function (): void {
         $item = CollectionItem::factory()->create(['collection_id' => $collection->id]);
 
         $this->actingAs($this->user)
-            ->deleteJson("/api/collection/items/{$item->id}")
+            ->deleteJson("/api/v1/collection/items/{$item->id}")
             ->assertNoContent();
 
         $this->assertDatabaseMissing('collection_items', ['id' => $item->id]);
@@ -311,11 +312,11 @@ describe('DELETE /collection/items/{item}', function (): void {
         $otherItem = CollectionItem::factory()->create();
 
         $this->actingAs($this->user)
-            ->deleteJson("/api/collection/items/{$otherItem->id}")
+            ->deleteJson("/api/v1/collection/items/{$otherItem->id}")
             ->assertNotFound();
     });
 
     it('requires authentication', function (): void {
-        $this->deleteJson('/api/collection/items/1')->assertUnauthorized();
+        $this->deleteJson('/api/v1/collection/items/1')->assertUnauthorized();
     });
 });

@@ -6,7 +6,7 @@ use App\Models\User;
 
 describe('register', function (): void {
     it('creates a user and returns a token', function (): void {
-        $this->postJson('/api/auth/register', [
+        $this->postJson('/api/v1/auth/register', [
             'name' => 'Gui',
             'email' => 'gui@example.com',
             'password' => 'password',
@@ -23,7 +23,7 @@ describe('register', function (): void {
     it('rejects a duplicate email', function (): void {
         User::factory()->create(['email' => 'gui@example.com']);
 
-        $this->postJson('/api/auth/register', [
+        $this->postJson('/api/v1/auth/register', [
             'name' => 'Gui',
             'email' => 'gui@example.com',
             'password' => 'password',
@@ -32,7 +32,7 @@ describe('register', function (): void {
     });
 
     it('requires password confirmation', function (): void {
-        $this->postJson('/api/auth/register', [
+        $this->postJson('/api/v1/auth/register', [
             'name' => 'Gui',
             'email' => 'gui@example.com',
             'password' => 'password',
@@ -40,9 +40,9 @@ describe('register', function (): void {
     });
 
     it('requires all fields', function (): void {
-        $this->postJson('/api/auth/register', [])
+        $this->postJson('/api/v1/auth/register', [])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['name', 'email', 'password']);
+            ->assertJsonValidationErrors(['name', 'email', 'password'], 'error.fields');
     });
 });
 
@@ -50,7 +50,7 @@ describe('login', function (): void {
     it('returns a token for valid credentials', function (): void {
         $user = User::factory()->create();
 
-        $this->postJson('/api/auth/login', [
+        $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password',
         ])
@@ -63,18 +63,18 @@ describe('login', function (): void {
     it('rejects wrong credentials', function (): void {
         $user = User::factory()->create();
 
-        $this->postJson('/api/auth/login', [
+        $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'wrong-password',
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonValidationErrors(['email'], 'error.fields');
     });
 
     it('requires all fields', function (): void {
-        $this->postJson('/api/auth/login', [])
+        $this->postJson('/api/v1/auth/login', [])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email', 'password']);
+            ->assertJsonValidationErrors(['email', 'password'], 'error.fields');
     });
 });
 
@@ -84,13 +84,13 @@ describe('logout', function (): void {
         $token = $user->createToken('api')->plainTextToken;
 
         $this->withToken($token)
-            ->postJson('/api/auth/logout')
+            ->postJson('/api/v1/auth/logout')
             ->assertNoContent();
 
         expect($user->tokens()->count())->toBe(0);
     });
 
     it('requires authentication', function (): void {
-        $this->postJson('/api/auth/logout')->assertUnauthorized();
+        $this->postJson('/api/v1/auth/logout')->assertUnauthorized();
     });
 });
