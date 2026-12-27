@@ -8,6 +8,7 @@ use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReleaseController;
 use App\Http\Controllers\WishlistController;
+use App\Http\Middleware\ThrottleOneAtATime;
 use Illuminate\Support\Facades\Route;
 
 // Longer numbers don't fit an integer, so they can't be the id of anything.
@@ -16,7 +17,8 @@ Route::patterns([
     'discogsId' => '[0-9]{1,18}',
 ]);
 
-Route::post('auth/email-codes', [EmailCodeController::class, 'store'])->middleware('throttle:email-codes');
+Route::post('auth/email-codes', [EmailCodeController::class, 'store'])
+    ->middleware(ThrottleOneAtATime::class.':email-codes');
 
 Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
     Route::post('email-codes/verify', [EmailCodeController::class, 'verify']);
