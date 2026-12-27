@@ -32,7 +32,7 @@ it('returns normalized results for an authenticated user', function (): void {
     ]);
 
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=pink+floyd')
+        ->getJson('/api/v1/releases/search?q=pink+floyd')
         ->assertOk()
         ->assertJsonStructure([
             'data' => [['id', 'title', 'artist', 'year', 'label', 'cover_url', 'genres', 'styles']],
@@ -60,7 +60,7 @@ it('prefers cover_image over thumb for cover_url', function (): void {
     ]);
 
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=test')
+        ->getJson('/api/v1/releases/search?q=test')
         ->assertJsonPath('data.0.cover_url', 'https://example.com/cover.jpg');
 });
 
@@ -74,7 +74,7 @@ it('falls back to thumb when cover_image is absent', function (): void {
     ]);
 
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=test')
+        ->getJson('/api/v1/releases/search?q=test')
         ->assertJsonPath('data.0.cover_url', 'https://example.com/thumb.jpg');
 });
 
@@ -88,7 +88,7 @@ it('splits artist and title on the first occurrence of " - "', function (): void
     ]);
 
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=miles')
+        ->getJson('/api/v1/releases/search?q=miles')
         ->assertJsonPath('data.0.artist', 'Miles Davis')
         ->assertJsonPath('data.0.title', 'Kind of Blue - Legacy Edition');
 });
@@ -100,7 +100,7 @@ it('returns empty artist when the title has no " - " separator', function (): vo
     ]);
 
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=test')
+        ->getJson('/api/v1/releases/search?q=test')
         ->assertJsonPath('data.0.artist', '')
         ->assertJsonPath('data.0.title', 'Unknown Album');
 });
@@ -112,7 +112,7 @@ it('casts year string to integer', function (): void {
     ]);
 
     $response = $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=test')
+        ->getJson('/api/v1/releases/search?q=test')
         ->assertOk();
 
     expect($response->json('data.0.year'))->toBe(1997);
@@ -125,7 +125,7 @@ it('returns null year when the field is absent', function (): void {
     ]);
 
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=test')
+        ->getJson('/api/v1/releases/search?q=test')
         ->assertJsonPath('data.0.year', null);
 });
 
@@ -146,7 +146,7 @@ it('does not expose raw Discogs fields', function (): void {
     ]);
 
     $response = $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=test')
+        ->getJson('/api/v1/releases/search?q=test')
         ->assertOk();
 
     expect($response->json('data.0'))->not->toHaveKeys([
@@ -161,7 +161,7 @@ it('includes pagination metadata', function (): void {
     ]);
 
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=radiohead&page=3')
+        ->getJson('/api/v1/releases/search?q=radiohead&page=3')
         ->assertOk()
         ->assertJsonPath('meta.page', 3)
         ->assertJsonPath('meta.pages', 20)
@@ -170,20 +170,20 @@ it('includes pagination metadata', function (): void {
 
 it('requires the q parameter', function (): void {
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search')
+        ->getJson('/api/v1/releases/search')
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['q']);
 });
 
 it('rejects an invalid page value', function (): void {
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=test&page=0')
+        ->getJson('/api/v1/releases/search?q=test&page=0')
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['page']);
 });
 
 it('requires authentication', function (): void {
-    $this->getJson('/api/releases/search?q=pink+floyd')
+    $this->getJson('/api/v1/releases/search?q=pink+floyd')
         ->assertUnauthorized();
 });
 
@@ -199,7 +199,7 @@ it('marks a result as in_collection when the release is owned', function (): voi
     ]);
 
     $this->actingAs($user)
-        ->getJson('/api/releases/search?q=pink+floyd')
+        ->getJson('/api/v1/releases/search?q=pink+floyd')
         ->assertOk()
         ->assertJsonPath('data.0.in_collection', true)
         ->assertJsonPath('data.0.in_wishlist', false);
@@ -217,7 +217,7 @@ it('marks a result as in_wishlist when the release is wishlisted', function (): 
     ]);
 
     $this->actingAs($user)
-        ->getJson('/api/releases/search?q=pink+floyd')
+        ->getJson('/api/v1/releases/search?q=pink+floyd')
         ->assertOk()
         ->assertJsonPath('data.0.in_collection', false)
         ->assertJsonPath('data.0.in_wishlist', true);
@@ -230,7 +230,7 @@ it('returns in_collection false and in_wishlist false for a release not owned', 
     ]);
 
     $this->actingAs(User::factory()->create())
-        ->getJson('/api/releases/search?q=pink+floyd')
+        ->getJson('/api/v1/releases/search?q=pink+floyd')
         ->assertOk()
         ->assertJsonPath('data.0.in_collection', false)
         ->assertJsonPath('data.0.in_wishlist', false);

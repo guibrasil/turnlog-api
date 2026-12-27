@@ -117,7 +117,7 @@ describe('API endpoints return correct status codes for Discogs errors', functio
         $this->fake->failWith(new DiscogsRateLimitException('Discogs rate limit reached.', 30));
 
         $this->actingAs($this->user, 'sanctum')
-            ->getJson('/api/releases/search?q=radiohead')
+            ->getJson('/api/v1/releases/search?q=radiohead')
             ->assertStatus(503)
             ->assertJsonFragment(['message' => 'Discogs rate limit reached.'])
             ->assertHeader('Retry-After', '30');
@@ -127,7 +127,7 @@ describe('API endpoints return correct status codes for Discogs errors', functio
         $this->fake->failWith(new DiscogsAuthException('Discogs authentication failed.'));
 
         $this->actingAs($this->user, 'sanctum')
-            ->getJson('/api/releases/search?q=radiohead')
+            ->getJson('/api/v1/releases/search?q=radiohead')
             ->assertStatus(503)
             ->assertJsonFragment(['message' => 'Discogs authentication failed.']);
     });
@@ -136,7 +136,7 @@ describe('API endpoints return correct status codes for Discogs errors', functio
         $this->fake->failWith(new DiscogsNotFoundException('Release not found on Discogs.'));
 
         $this->actingAs($this->user, 'sanctum')
-            ->getJson('/api/releases/barcode/5099749524224')
+            ->getJson('/api/v1/releases/barcode/5099749524224')
             ->assertStatus(404)
             ->assertJsonFragment(['message' => 'Release not found on Discogs.']);
     });
@@ -145,7 +145,7 @@ describe('API endpoints return correct status codes for Discogs errors', functio
         $this->fake->failWith(new DiscogsServerException('Discogs server error.'));
 
         $this->actingAs($this->user, 'sanctum')
-            ->getJson('/api/releases/barcode/5099749524224')
+            ->getJson('/api/v1/releases/barcode/5099749524224')
             ->assertStatus(503)
             ->assertJsonFragment(['message' => 'Discogs server error.']);
     });
@@ -154,7 +154,7 @@ describe('API endpoints return correct status codes for Discogs errors', functio
         $this->fake->failWith(new DiscogsException('Discogs request failed with status 403.'));
 
         $this->actingAs($this->user, 'sanctum')
-            ->getJson('/api/releases/search?q=radiohead')
+            ->getJson('/api/v1/releases/search?q=radiohead')
             ->assertStatus(503)
             ->assertJsonFragment(['message' => 'Discogs request failed with status 403.']);
     });

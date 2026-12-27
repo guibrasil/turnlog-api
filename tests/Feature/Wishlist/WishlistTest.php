@@ -24,7 +24,7 @@ describe('GET /wishlist', function (): void {
         WishlistItem::factory()->count(3)->create(['wishlist_id' => $wishlist->id]);
 
         $this->actingAs($this->user)
-            ->getJson('/api/wishlist')
+            ->getJson('/api/v1/wishlist')
             ->assertOk()
             ->assertJsonStructure([
                 'data' => [['id', 'added_at', 'release' => ['id', 'title', 'artist', 'year', 'cover_url']]],
@@ -35,7 +35,7 @@ describe('GET /wishlist', function (): void {
 
     it('auto-creates a wishlist and returns empty data for a new user', function (): void {
         $this->actingAs($this->user)
-            ->getJson('/api/wishlist')
+            ->getJson('/api/v1/wishlist')
             ->assertOk()
             ->assertJsonPath('data', [])
             ->assertJsonPath('meta.total', 0);
@@ -44,7 +44,7 @@ describe('GET /wishlist', function (): void {
     });
 
     it('requires authentication', function (): void {
-        $this->getJson('/api/wishlist')->assertUnauthorized();
+        $this->getJson('/api/v1/wishlist')->assertUnauthorized();
     });
 });
 
@@ -60,7 +60,7 @@ describe('GET /wishlist — sort & search', function (): void {
         $second = WishlistItem::factory()->create(['wishlist_id' => $wishlist->id]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/wishlist')
+            ->getJson('/api/v1/wishlist')
             ->assertOk();
 
         expect($response->json('data.0.id'))->toBe($second->id)
@@ -79,7 +79,7 @@ describe('GET /wishlist — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/wishlist?sort=artist')
+            ->getJson('/api/v1/wishlist?sort=artist')
             ->assertOk();
 
         expect($response->json('data.0.release.artist'))->toBe('Arca')
@@ -99,7 +99,7 @@ describe('GET /wishlist — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/wishlist?sort=year&order=asc')
+            ->getJson('/api/v1/wishlist?sort=year&order=asc')
             ->assertOk();
 
         expect($response->json('data.0.release.year'))->toBe(1990)
@@ -117,7 +117,7 @@ describe('GET /wishlist — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/wishlist?sort=year&order=desc')
+            ->getJson('/api/v1/wishlist?sort=year&order=desc')
             ->assertOk();
 
         expect($response->json('data.0.release.year'))->toBe(2000)
@@ -134,7 +134,7 @@ describe('GET /wishlist — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/wishlist?q=radiohead')
+            ->getJson('/api/v1/wishlist?q=radiohead')
             ->assertOk();
 
         expect($response->json('meta.total'))->toBe(1)
@@ -151,7 +151,7 @@ describe('GET /wishlist — sort & search', function (): void {
         ]);
 
         $response = $this->actingAs($this->user)
-            ->getJson('/api/wishlist?q=ok+computer')
+            ->getJson('/api/v1/wishlist?q=ok+computer')
             ->assertOk();
 
         expect($response->json('meta.total'))->toBe(1)
@@ -164,7 +164,7 @@ describe('GET /wishlist — sort & search', function (): void {
         $wishlist->items()->create(['release_id' => $release->id]);
 
         $this->actingAs($this->user)
-            ->getJson('/api/wishlist?q=RADIOHEAD')
+            ->getJson('/api/v1/wishlist?q=RADIOHEAD')
             ->assertOk()
             ->assertJsonPath('meta.total', 1);
     });
@@ -174,21 +174,21 @@ describe('GET /wishlist — sort & search', function (): void {
         WishlistItem::factory()->count(2)->create(['wishlist_id' => $wishlist->id]);
 
         $this->actingAs($this->user)
-            ->getJson('/api/wishlist?q=zzznomatch')
+            ->getJson('/api/v1/wishlist?q=zzznomatch')
             ->assertOk()
             ->assertJsonPath('meta.total', 0);
     });
 
     it('rejects an invalid sort value', function (): void {
         $this->actingAs($this->user)
-            ->getJson('/api/wishlist?sort=invalid')
+            ->getJson('/api/v1/wishlist?sort=invalid')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['sort']);
     });
 
     it('rejects an invalid order value', function (): void {
         $this->actingAs($this->user)
-            ->getJson('/api/wishlist?order=random')
+            ->getJson('/api/v1/wishlist?order=random')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['order']);
     });
@@ -201,7 +201,7 @@ describe('POST /wishlist/items', function (): void {
         $release = Release::factory()->create();
 
         $this->actingAs($this->user)
-            ->postJson('/api/wishlist/items', ['discogs_id' => $release->discogs_id])
+            ->postJson('/api/v1/wishlist/items', ['discogs_id' => $release->discogs_id])
             ->assertCreated()
             ->assertJsonPath('data.release.id', $release->discogs_id);
 
@@ -218,7 +218,7 @@ describe('POST /wishlist/items', function (): void {
         ]);
 
         $this->actingAs($this->user)
-            ->postJson('/api/wishlist/items', ['discogs_id' => 249504])
+            ->postJson('/api/v1/wishlist/items', ['discogs_id' => 249504])
             ->assertCreated()
             ->assertJsonPath('data.release.id', 249504);
 
@@ -231,7 +231,7 @@ describe('POST /wishlist/items', function (): void {
         WishlistItem::factory()->create(['wishlist_id' => $wishlist->id, 'release_id' => $release->id]);
 
         $this->actingAs($this->user)
-            ->postJson('/api/wishlist/items', ['discogs_id' => $release->discogs_id])
+            ->postJson('/api/v1/wishlist/items', ['discogs_id' => $release->discogs_id])
             ->assertUnprocessable()
             ->assertJsonPath('message', "Release {$release->discogs_id} is already in your wishlist.");
     });
@@ -240,12 +240,12 @@ describe('POST /wishlist/items', function (): void {
         $this->fake->failWith(new DiscogsNotFoundException('Release not found on Discogs.'));
 
         $this->actingAs($this->user)
-            ->postJson('/api/wishlist/items', ['discogs_id' => 999999999])
+            ->postJson('/api/v1/wishlist/items', ['discogs_id' => 999999999])
             ->assertNotFound();
     });
 
     it('requires authentication', function (): void {
-        $this->postJson('/api/wishlist/items', [])->assertUnauthorized();
+        $this->postJson('/api/v1/wishlist/items', [])->assertUnauthorized();
     });
 });
 
@@ -257,7 +257,7 @@ describe('DELETE /wishlist/items/{item}', function (): void {
         $item = WishlistItem::factory()->create(['wishlist_id' => $wishlist->id]);
 
         $this->actingAs($this->user)
-            ->deleteJson("/api/wishlist/items/{$item->id}")
+            ->deleteJson("/api/v1/wishlist/items/{$item->id}")
             ->assertNoContent();
 
         $this->assertDatabaseMissing('wishlist_items', ['id' => $item->id]);
@@ -267,11 +267,11 @@ describe('DELETE /wishlist/items/{item}', function (): void {
         $otherItem = WishlistItem::factory()->create();
 
         $this->actingAs($this->user)
-            ->deleteJson("/api/wishlist/items/{$otherItem->id}")
+            ->deleteJson("/api/v1/wishlist/items/{$otherItem->id}")
             ->assertNotFound();
     });
 
     it('requires authentication', function (): void {
-        $this->deleteJson('/api/wishlist/items/1')->assertUnauthorized();
+        $this->deleteJson('/api/v1/wishlist/items/1')->assertUnauthorized();
     });
 });

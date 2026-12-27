@@ -37,7 +37,7 @@ it('returns full release detail from the local cache', function (): void {
     ]);
 
     $this->actingAs($this->user)
-        ->getJson("/api/releases/{$release->discogs_id}")
+        ->getJson("/api/v1/releases/{$release->discogs_id}")
         ->assertOk()
         ->assertJsonPath('data.id', 249504)
         ->assertJsonPath('data.title', 'The Dark Side of the Moon')
@@ -70,7 +70,7 @@ it('filters out heading entries from the tracklist', function (): void {
     ]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/1')
+        ->getJson('/api/v1/releases/1')
         ->assertOk()
         ->assertJsonCount(2, 'data.tracklist')
         ->assertJsonPath('data.tracklist.0.title', 'Track One')
@@ -88,7 +88,7 @@ it('coerces empty duration strings to null', function (): void {
     ]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/1')
+        ->getJson('/api/v1/releases/1')
         ->assertOk()
         ->assertJsonPath('data.tracklist.0.duration', null);
 });
@@ -109,7 +109,7 @@ it('fetches from Discogs and imports when release is not cached', function (): v
     ]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/249504')
+        ->getJson('/api/v1/releases/249504')
         ->assertOk()
         ->assertJsonPath('data.id', 249504)
         ->assertJsonPath('data.artist', 'Pink Floyd')
@@ -124,7 +124,7 @@ it('returns 404 when the release does not exist on Discogs', function (): void {
     $this->fake->failWith(new DiscogsNotFoundException('Release not found on Discogs.'));
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/999999999')
+        ->getJson('/api/v1/releases/999999999')
         ->assertNotFound()
         ->assertJsonFragment(['message' => 'Release not found on Discogs.']);
 });
@@ -135,7 +135,7 @@ it('returns in_collection true when the release is in the user\'s collection', f
     $collection->items()->create(['release_id' => $release->id]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/249504')
+        ->getJson('/api/v1/releases/249504')
         ->assertOk()
         ->assertJsonPath('data.in_collection', true)
         ->assertJsonPath('data.in_wishlist', false);
@@ -147,12 +147,12 @@ it('returns in_wishlist true when the release is in the user\'s wishlist', funct
     $wishlist->items()->create(['release_id' => $release->id]);
 
     $this->actingAs($this->user)
-        ->getJson('/api/releases/249504')
+        ->getJson('/api/v1/releases/249504')
         ->assertOk()
         ->assertJsonPath('data.in_collection', false)
         ->assertJsonPath('data.in_wishlist', true);
 });
 
 it('requires authentication', function (): void {
-    $this->getJson('/api/releases/249504')->assertUnauthorized();
+    $this->getJson('/api/v1/releases/249504')->assertUnauthorized();
 });

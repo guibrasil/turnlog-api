@@ -13,7 +13,7 @@ it('returns the authenticated user profile with zero counts for a new user', fun
     $user = User::factory()->create(['name' => 'Gui', 'email' => 'gui@example.com']);
 
     $this->actingAs($user)
-        ->getJson('/api/profile')
+        ->getJson('/api/v1/profile')
         ->assertOk()
         ->assertJsonStructure(['data' => ['id', 'name', 'email', 'collection_count', 'wishlist_count']])
         ->assertJsonPath('data.name', 'Gui')
@@ -30,7 +30,7 @@ it('returns correct collection and wishlist counts', function (): void {
     WishlistItem::factory()->count(3)->create(['wishlist_id' => $wishlist->id]);
 
     $this->actingAs($user)
-        ->getJson('/api/profile')
+        ->getJson('/api/v1/profile')
         ->assertOk()
         ->assertJsonPath('data.collection_count', 5)
         ->assertJsonPath('data.wishlist_count', 3);
@@ -39,13 +39,13 @@ it('returns correct collection and wishlist counts', function (): void {
 it('does not expose password or remember_token', function (): void {
     $user = User::factory()->create();
 
-    $response = $this->actingAs($user)->getJson('/api/profile')->assertOk();
+    $response = $this->actingAs($user)->getJson('/api/v1/profile')->assertOk();
 
     expect($response->json('data'))->not->toHaveKeys(['password', 'remember_token']);
 });
 
 it('requires authentication', function (): void {
-    $this->getJson('/api/profile')->assertUnauthorized();
+    $this->getJson('/api/v1/profile')->assertUnauthorized();
 });
 
 describe('PATCH /profile', function (): void {
@@ -53,7 +53,7 @@ describe('PATCH /profile', function (): void {
         $user = User::factory()->create(['name' => 'Old Name']);
 
         $this->actingAs($user)
-            ->patchJson('/api/profile', ['name' => 'New Name'])
+            ->patchJson('/api/v1/profile', ['name' => 'New Name'])
             ->assertOk()
             ->assertJsonPath('data.name', 'New Name');
 
@@ -64,7 +64,7 @@ describe('PATCH /profile', function (): void {
         $user = User::factory()->create(['email' => 'old@example.com']);
 
         $this->actingAs($user)
-            ->patchJson('/api/profile', ['email' => 'new@example.com'])
+            ->patchJson('/api/v1/profile', ['email' => 'new@example.com'])
             ->assertOk()
             ->assertJsonPath('data.email', 'new@example.com');
 
@@ -75,7 +75,7 @@ describe('PATCH /profile', function (): void {
         $user = User::factory()->create(['password' => Hash::make('oldpassword')]);
 
         $this->actingAs($user)
-            ->patchJson('/api/profile', [
+            ->patchJson('/api/v1/profile', [
                 'current_password' => 'oldpassword',
                 'password' => 'newpassword',
                 'password_confirmation' => 'newpassword',
@@ -89,7 +89,7 @@ describe('PATCH /profile', function (): void {
         $user = User::factory()->create(['password' => Hash::make('correctpassword')]);
 
         $this->actingAs($user)
-            ->patchJson('/api/profile', [
+            ->patchJson('/api/v1/profile', [
                 'current_password' => 'wrongpassword',
                 'password' => 'newpassword',
                 'password_confirmation' => 'newpassword',
@@ -102,7 +102,7 @@ describe('PATCH /profile', function (): void {
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->patchJson('/api/profile', [
+            ->patchJson('/api/v1/profile', [
                 'password' => 'newpassword',
                 'password_confirmation' => 'newpassword',
             ])
@@ -115,7 +115,7 @@ describe('PATCH /profile', function (): void {
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->patchJson('/api/profile', ['email' => 'taken@example.com'])
+            ->patchJson('/api/v1/profile', ['email' => 'taken@example.com'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['email']);
     });
@@ -124,11 +124,11 @@ describe('PATCH /profile', function (): void {
         $user = User::factory()->create(['email' => 'mine@example.com']);
 
         $this->actingAs($user)
-            ->patchJson('/api/profile', ['email' => 'mine@example.com'])
+            ->patchJson('/api/v1/profile', ['email' => 'mine@example.com'])
             ->assertOk();
     });
 
     it('requires authentication', function (): void {
-        $this->patchJson('/api/profile', ['name' => 'Ghost'])->assertUnauthorized();
+        $this->patchJson('/api/v1/profile', ['name' => 'Ghost'])->assertUnauthorized();
     });
 });
