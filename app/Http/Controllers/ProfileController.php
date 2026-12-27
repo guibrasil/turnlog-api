@@ -28,7 +28,7 @@ class ProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $updated = $this->profileService->update($user, $request->validated());
+        $updated = $this->profileService->rename($user, $request->validated('name'));
         $updated->loadCount(['collectionItems', 'wishlistItems']);
 
         return new ProfileResource($updated);

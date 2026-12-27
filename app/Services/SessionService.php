@@ -29,4 +29,10 @@ class SessionService
             isNewUser: $isNewUser,
         );
     }
+
+    /** Other devices stay signed in. */
+    public function end(User $user): void
+    {
+        $user->currentAccessToken()->delete();
+    }
 }

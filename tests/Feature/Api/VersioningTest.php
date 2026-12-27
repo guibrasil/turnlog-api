@@ -19,8 +19,8 @@ it('no longer answers on the unversioned addresses', function (string $method, s
         ->assertNotFound()
         ->assertJsonPath('error.code', 'not_found');
 })->with([
-    ['POST', '/api/auth/register'],
-    ['POST', '/api/auth/login'],
+    ['POST', '/api/auth/email-codes'],
+    ['POST', '/api/auth/email-codes/verify'],
     ['POST', '/api/auth/logout'],
     ['GET', '/api/profile'],
     ['GET', '/api/collection'],
