@@ -22,6 +22,9 @@ final class HttpDiscogsClient implements DiscogsClient
     /** The largest page Discogs allows. */
     private const int MOST_RESULTS = 100;
 
+    /** Well under PHP's usual 30-second limit, so the app gets our error and not a crash. */
+    private const int SECONDS_TO_WAIT = 8;
+
     public function __construct(private readonly string $token) {}
 
     /** @return array<string, mixed> */
@@ -66,6 +69,7 @@ final class HttpDiscogsClient implements DiscogsClient
     private function buildClient(): PendingRequest
     {
         return Http::baseUrl(self::BASE_URL)
+            ->timeout(self::SECONDS_TO_WAIT)
             ->withHeaders([
                 'Authorization' => "Discogs token={$this->token}",
                 'User-Agent' => 'TurnLog/1.0 +https://github.com/guibrasil/turnlog-api',
