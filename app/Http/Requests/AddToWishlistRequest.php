@@ -12,8 +12,8 @@ class AddToWishlistRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'discogs_id' => ['nullable', 'required_without:collection_item_id', 'integer'],
-            'collection_item_id' => ['nullable', 'integer'],
+            'discogs_id' => ['nullable', 'required_without:collection_item_id', 'integer', 'min:1'],
+            'collection_item_id' => ['nullable', 'integer', 'min:1'],
         ];
     }
 }

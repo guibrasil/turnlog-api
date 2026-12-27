@@ -18,7 +18,7 @@ class ListLibraryRequest extends FormRequest
             'sort' => ['sometimes', Rule::enum(LibrarySort::class)],
             'order' => ['sometimes', Rule::enum(SortOrder::class)],
             'q' => ['sometimes', 'string', 'max:100'],
-            'page' => ['sometimes', 'integer', 'min:1'],
+            'page' => ['sometimes', 'integer', 'min:1', 'max:1000000'],
         ];
     }
 
