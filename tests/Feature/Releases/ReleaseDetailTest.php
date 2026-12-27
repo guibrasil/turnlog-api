@@ -53,50 +53,32 @@ it('returns full release detail from the local cache', function (): void {
         ->assertJsonPath('data.cover_url', 'https://example.com/cover.jpg')
         ->assertJsonPath('data.genres', ['Rock'])
         ->assertJsonPath('data.styles', ['Prog Rock', 'Psychedelic Rock'])
-        ->assertJsonCount(3, 'data.tracklist')
-        ->assertJsonPath('data.tracklist.0.position', 'A1')
-        ->assertJsonPath('data.tracklist.0.title', 'Speak to Me')
-        ->assertJsonPath('data.tracklist.0.duration', '1:30')
-        ->assertJsonPath('data.tracklist.2.position', 'B1');
+        ->assertJsonMissingPath('data.tracklist')
+        ->assertJsonPath('data.sides', [
+            ['name' => 'A', 'tracks' => [
+                ['position' => 'A1', 'title' => 'Speak to Me', 'duration' => '1:30'],
+                ['position' => 'A2', 'title' => 'Breathe', 'duration' => '2:43'],
+            ]],
+            ['name' => 'B', 'tracks' => [
+                ['position' => 'B1', 'title' => 'Money', 'duration' => '6:22'],
+            ]],
+        ]);
 
     expect($this->fake->getReleaseCalls())->toBe(0);
 });
 
-it('filters out heading entries from the tracklist', function (): void {
+it('returns one group without a name when Discogs gives no sides', function (): void {
     Release::factory()->create([
         'discogs_id' => 1,
-        'raw' => [
-            'tracklist' => [
-                ['type_' => 'heading', 'position' => '', 'title' => 'Side A', 'duration' => ''],
-                ['type_' => 'track', 'position' => 'A1', 'title' => 'Track One', 'duration' => '3:00'],
-                ['type_' => 'heading', 'position' => '', 'title' => 'Side B', 'duration' => ''],
-                ['type_' => 'track', 'position' => 'B1', 'title' => 'Track Two', 'duration' => '4:00'],
-            ],
-        ],
+        'raw' => ['tracklist' => [['type_' => 'track', 'position' => '1', 'title' => 'Track', 'duration' => '']]],
     ]);
 
     $this->actingAs($this->user)
         ->getJson('/api/v1/releases/1')
         ->assertOk()
-        ->assertJsonCount(2, 'data.tracklist')
-        ->assertJsonPath('data.tracklist.0.title', 'Track One')
-        ->assertJsonPath('data.tracklist.1.title', 'Track Two');
-});
-
-it('coerces empty duration strings to null', function (): void {
-    Release::factory()->create([
-        'discogs_id' => 1,
-        'raw' => [
-            'tracklist' => [
-                ['type_' => 'track', 'position' => 'A1', 'title' => 'Track', 'duration' => ''],
-            ],
-        ],
-    ]);
-
-    $this->actingAs($this->user)
-        ->getJson('/api/v1/releases/1')
-        ->assertOk()
-        ->assertJsonPath('data.tracklist.0.duration', null);
+        ->assertJsonPath('data.sides', [
+            ['name' => null, 'tracks' => [['position' => '1', 'title' => 'Track', 'duration' => null]]],
+        ]);
 });
 
 it('fetches from Discogs and imports when release is not cached', function (): void {
@@ -120,7 +102,7 @@ it('fetches from Discogs and imports when release is not cached', function (): v
         ->assertJsonPath('data.id', 249504)
         ->assertJsonPath('data.artist', 'Pink Floyd')
         ->assertJsonPath('data.label', 'Harvest')
-        ->assertJsonCount(1, 'data.tracklist');
+        ->assertJsonCount(1, 'data.sides.0.tracks');
 
     $this->assertDatabaseHas('releases', ['discogs_id' => 249504]);
     expect($this->fake->getReleaseCalls())->toBe(1);
@@ -142,7 +124,8 @@ it('copes with an album that has only an id and a title', function (array $broke
         ->getJson('/api/v1/releases/1')
         ->assertOk()
         ->assertJsonPath('data.artist', 'Unknown Artist')
-        ->assertJsonPath('data.cover_url', null);
+        ->assertJsonPath('data.cover_url', null)
+        ->assertJsonPath('data.sides', []);
 })->with([
     'nothing else' => [[]],
     'wrong types' => [['artists' => [['name' => ['x']]], 'images' => 'x', 'tracklist' => 'x']],
