@@ -8,6 +8,7 @@ use App\Enums\ErrorCode;
 use App\Exceptions\EmailCodeException;
 use App\Mail\SignInCodeMail;
 use App\Models\EmailCode;
+use App\Support\EmailAddress;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use SensitiveParameter;
@@ -22,7 +23,8 @@ class EmailCodeService
      */
     public function send(string $email): void
     {
-        $code = $this->newCode();
+        $reviewCode = $this->appReviewCode($email);
+        $code = $reviewCode ?? $this->newCode();
 
         // One statement, so a try on the old code can't count against the new one.
         EmailCode::upsert(
@@ -37,7 +39,9 @@ class EmailCodeService
             update: ['code_hash', 'attempts', 'expires_at', 'used_at'],
         );
 
-        Mail::to($email)->send(new SignInCodeMail($code));
+        if ($reviewCode === null) {
+            Mail::to($email)->send(new SignInCodeMail($code));
+        }
     }
 
     /**
@@ -121,6 +125,18 @@ class EmailCodeService
         if ($marked === 0) {
             throw new EmailCodeException(ErrorCode::CodeInvalid);
         }
+    }
+
+    /**
+     * The fixed code for Apple's reviewers, who can't read our emails. Returns
+     * null for every other address, and unless both settings are complete.
+     */
+    private function appReviewCode(string $email): ?string
+    {
+        $reviewEmail = EmailAddress::normalize((string) config('auth.app_review.email'));
+        $code = (string) config('auth.app_review.code');
+
+        return $email === $reviewEmail && preg_match('/^[0-9]{6}$/D', $code) === 1 ? $code : null;
     }
 
     private function newCode(): string
