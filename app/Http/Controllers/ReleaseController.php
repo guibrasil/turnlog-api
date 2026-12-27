@@ -6,11 +6,12 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\SearchReleasesRequest;
 use App\Http\Resources\ReleaseDetailResource;
-use App\Http\Resources\ReleaseResource;
+use App\Http\Resources\ReleaseListResource;
 use App\Http\Resources\ReleaseSearchResource;
 use App\Models\User;
 use App\Services\LibraryStatusService;
 use App\Services\ReleaseService;
+use App\Support\Barcode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -47,15 +48,13 @@ class ReleaseController extends Controller
             ->setStatusCode(200);
     }
 
-    public function barcode(Request $request, string $barcode): JsonResponse
+    public function barcode(Request $request, string $barcode): ReleaseListResource
     {
         /** @var User $user */
         $user = $request->user();
 
-        $release = $this->releases->findByBarcode($barcode);
+        $releases = $this->releases->withBarcode(new Barcode($barcode));
 
-        return (new ReleaseResource($release, $this->library->forRelease($user, $release)))
-            ->response()
-            ->setStatusCode(200);
+        return new ReleaseListResource($releases, $this->library->forReleases($user, $releases));
     }
 }

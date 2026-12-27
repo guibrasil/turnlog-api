@@ -6,8 +6,8 @@ namespace App\Services;
 
 use App\Discogs\DiscogsClient;
 use App\Discogs\DiscogsRelease;
-use App\Exceptions\ReleaseNotFoundException;
 use App\Models\Release;
+use App\Support\Barcode;
 use Illuminate\Support\Collection;
 
 class ReleaseService
@@ -42,24 +42,17 @@ class ReleaseService
             ?? $this->importer->import($this->discogs->getRelease($discogsId));
     }
 
-    public function findByBarcode(string $barcode): Release
+    /**
+     * Unlike a search, this lists every pressing.
+     *
+     * @return Collection<int, Release>
+     */
+    public function withBarcode(Barcode $barcode): Collection
     {
-        $results = $this->discogs->searchByBarcode($barcode)['results'] ?? [];
-
-        if (empty($results)) {
-            throw new ReleaseNotFoundException("No release found for barcode {$barcode}.");
-        }
-
-        $discogsId = (int) $results[0]['id'];
-
-        $cached = Release::where('discogs_id', $discogsId)->first();
-        if ($cached !== null) {
-            return $cached;
-        }
-
-        return $this->importer->import(
-            $this->discogs->getRelease($discogsId),
-        );
+        return collect($barcode->forms())
+            ->flatMap(fn (string $form): Collection => $this->readResults($this->discogs->searchByBarcode($form)))
+            ->unique('discogs_id')
+            ->values();
     }
 
     /**

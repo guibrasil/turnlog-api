@@ -19,6 +19,9 @@ final class HttpDiscogsClient implements DiscogsClient
 {
     private const string BASE_URL = 'https://api.discogs.com';
 
+    /** The largest page Discogs allows. */
+    private const int MOST_RESULTS = 100;
+
     public function __construct(private readonly string $token) {}
 
     /** @return array<string, mixed> */
@@ -39,6 +42,8 @@ final class HttpDiscogsClient implements DiscogsClient
         return $this->get('/database/search', [
             'barcode' => $barcode,
             'type' => 'release',
+            'format' => 'Vinyl',
+            'per_page' => self::MOST_RESULTS,
         ])->results();
     }
 

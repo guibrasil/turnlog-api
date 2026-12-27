@@ -4,42 +4,33 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
-use App\Models\Release;
 use App\Services\LibraryStatus;
 use App\Services\ReleaseSearchPage;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * One page of search results.
- *
- * @property ReleaseSearchPage $resource
  */
-class ReleaseSearchResource extends JsonResource
+class ReleaseSearchResource extends ReleaseListResource
 {
     /** @param array<int, LibraryStatus> $library keyed by Discogs id */
     public function __construct(
-        ReleaseSearchPage $page,
-        private readonly array $library,
+        private readonly ReleaseSearchPage $page,
+        array $library,
     ) {
-        parent::__construct($page);
+        parent::__construct($page->releases, $library);
     }
 
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
         return [
-            'data' => $this->resource->releases
-                ->map(fn (Release $release): ReleaseResource => new ReleaseResource(
-                    $release,
-                    $this->library[$release->discogs_id],
-                ))
-                ->all(),
+            ...parent::toArray($request),
             'meta' => [
-                'page' => $this->resource->page,
-                'pages' => $this->resource->pages,
-                'per_page' => $this->resource->perPage,
-                'total' => $this->resource->total,
+                'page' => $this->page->page,
+                'pages' => $this->page->pages,
+                'per_page' => $this->page->perPage,
+                'total' => $this->page->total,
             ],
         ];
     }

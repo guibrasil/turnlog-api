@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 use App\Discogs\DiscogsClient;
 use App\Discogs\FakeDiscogsClient;
-use App\Models\Release;
 use App\Models\User;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
     $this->fake = new FakeDiscogsClient;
@@ -13,90 +14,124 @@ beforeEach(function (): void {
     $this->user = User::factory()->create();
 });
 
-it('finds a release by barcode, imports it, and returns the cached record', function (): void {
-    $this->fake->fakeBarcode('5099748521828', [
-        'results' => [['id' => 4947580]],
-        'pagination' => [],
-    ]);
-    $this->fake->fakeRelease(4947580, [
-        'id' => 4947580,
-        'title' => 'OK Computer',
-        'artists' => [['name' => 'Radiohead']],
-        'year' => 1997,
-        'images' => [['type' => 'primary', 'uri' => 'https://example.com/cover.jpg']],
-    ]);
+function pressings(int ...$ids): array
+{
+    return ['results' => array_map(
+        fn (int $id): array => ['id' => $id, 'title' => 'Radiohead - OK Computer', 'master_id' => 21491],
+        $ids,
+    )];
+}
 
-    $this->actingAs($this->user)
+it('returns every pressing with the barcode', function (): void {
+    $this->fake->fakeBarcode('5099748521828', ['results' => [
+        [
+            'id' => 4947580,
+            'master_id' => 21491,
+            'title' => 'Radiohead - OK Computer',
+            'year' => '1997',
+            'cover_image' => 'https://example.com/cover.jpg',
+            'label' => ['Parlophone'],
+            'catno' => 'NODATA 02',
+            'country' => 'UK',
+            'formats' => [['name' => 'Vinyl', 'descriptions' => ['LP', 'Album']]],
+            'genre' => ['Rock'],
+            'style' => ['Alternative Rock'],
+        ],
+        ['id' => 9287809, 'master_id' => 21491, 'title' => 'Radiohead - OK Computer', 'country' => 'Europe'],
+    ]]);
+
+    $response = $this->actingAs($this->user)
         ->getJson('/api/v1/releases/barcode/5099748521828')
         ->assertOk()
-        ->assertJsonPath('data.id', 4947580)
-        ->assertJsonPath('data.title', 'OK Computer')
-        ->assertJsonPath('data.artist', 'Radiohead')
-        ->assertJsonPath('data.year', 1997)
-        ->assertJsonPath('data.cover_url', 'https://example.com/cover.jpg');
+        ->assertJsonPath('data.*.id', [4947580, 9287809])
+        ->assertJsonPath('data.*.country', ['UK', 'Europe'])
+        ->assertJsonPath('data.0', [
+            'id' => 4947580,
+            'master_id' => 21491,
+            'title' => 'OK Computer',
+            'artist' => 'Radiohead',
+            'year' => 1997,
+            'cover_url' => 'https://example.com/cover.jpg',
+            'label' => 'Parlophone',
+            'catalog_number' => 'NODATA 02',
+            'country' => 'UK',
+            'format' => 'Vinyl, LP, Album',
+            'genres' => ['Rock'],
+            'styles' => ['Alternative Rock'],
+            'library' => [
+                'collection_item_id' => null,
+                'wishlist_item_id' => null,
+                'owns_other_pressing' => false,
+            ],
+        ]);
 
-    $this->assertDatabaseHas('releases', [
-        'discogs_id' => 4947580,
-        'title' => 'OK Computer',
-        'artist' => 'Radiohead',
-    ]);
+    expect($response->json())->toHaveKeys(['data'])->toHaveCount(1);
 });
 
-it('returns the cached release without calling getRelease a second time', function (): void {
-    Release::factory()->create([
-        'discogs_id' => 4947580,
-        'title' => 'OK Computer',
-        'artist' => 'Radiohead',
-    ]);
-
-    $this->fake->fakeBarcode('5099748521828', [
-        'results' => [['id' => 4947580]],
-        'pagination' => [],
-    ]);
-    // fakeRelease intentionally not configured — getRelease would throw if called
+it('saves nothing and makes no request for each pressing', function (): void {
+    $this->fake->fakeBarcode('5099748521828', pressings(1, 2, 3));
 
     $this->actingAs($this->user)
         ->getJson('/api/v1/releases/barcode/5099748521828')
-        ->assertOk()
-        ->assertJsonPath('data.title', 'OK Computer');
+        ->assertJsonCount(3, 'data');
 
     expect($this->fake->getReleaseCalls())->toBe(0);
+    $this->assertDatabaseEmpty('releases');
 });
 
-it('extracts the primary image as cover_url', function (): void {
-    $this->fake->fakeBarcode('1234567890', ['results' => [['id' => 1]], 'pagination' => []]);
-    $this->fake->fakeRelease(1, [
-        'id' => 1,
-        'title' => 'Album',
-        'artists' => [['name' => 'Artist']],
-        'year' => 2000,
-        'images' => [
-            ['type' => 'secondary', 'uri' => 'https://example.com/back.jpg'],
-            ['type' => 'primary', 'uri' => 'https://example.com/front.jpg'],
-        ],
-    ]);
-
-    $this->actingAs($this->user)
-        ->getJson('/api/v1/releases/barcode/1234567890')
-        ->assertJsonPath('data.cover_url', 'https://example.com/front.jpg');
-});
-
-it('returns 404 when the barcode has no Discogs match', function (): void {
-    $this->fake->fakeBarcode('0000000000000', ['results' => [], 'pagination' => []]);
-
+it('returns an empty list when nothing matches', function (): void {
     $this->actingAs($this->user)
         ->getJson('/api/v1/releases/barcode/0000000000000')
-        ->assertNotFound()
-        ->assertJsonPath('error.code', 'not_found');
+        ->assertOk()
+        ->assertExactJson(['data' => []]);
 });
 
-it('returns 404 for a non-numeric barcode', function (): void {
+it('finds UPC and EAN forms of the same number, without repeats', function (string $scanned): void {
+    $this->fake->fakeBarcode('074643544726', pressings(1, 2));
+    $this->fake->fakeBarcode('0074643544726', pressings(2, 3));
+
     $this->actingAs($this->user)
-        ->getJson('/api/v1/releases/barcode/NOTABARCODE')
-        ->assertNotFound();
-});
+        ->getJson('/api/v1/releases/barcode/'.rawurlencode($scanned))
+        ->assertOk()
+        ->assertJsonPath('data.*.id', [1, 2, 3]);
+})->with(['074643544726', '0074643544726', '0 74643 54472 6', '0-74643-54472-6']);
+
+it('returns 404 for something that is not a barcode', function (string $barcode): void {
+    $this->actingAs($this->user)
+        ->getJson('/api/v1/releases/barcode/'.rawurlencode($barcode))
+        ->assertNotFound()
+        ->assertJsonPath('error.code', 'not_found');
+})->with(['NOTABARCODE', '50997A8521828', ' ', '-', 'far too long' => str_repeat('1', 300)]);
 
 it('requires authentication', function (): void {
     $this->getJson('/api/v1/releases/barcode/5099748521828')
         ->assertUnauthorized();
+});
+
+describe('asking Discogs', function (): void {
+    beforeEach(function (): void {
+        config(['services.discogs.token' => 'test-token']);
+        $this->app->forgetInstance(DiscogsClient::class);
+        $this->actingAs($this->user);
+    });
+
+    it('asks only for vinyl', function (): void {
+        Http::fake(['*' => Http::response(pressings(1))]);
+
+        $this->getJson('/api/v1/releases/barcode/5099748521828')->assertOk();
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request): bool => $request['barcode'] === '5099748521828'
+            && $request['type'] === 'release'
+            && $request['format'] === 'Vinyl');
+    });
+
+    it('does not return half a list when one form fails', function (): void {
+        Http::fake(['*' => Http::sequence()->push(pressings(1))->push(null, 429, ['Retry-After' => '30'])]);
+
+        $this->getJson('/api/v1/releases/barcode/074643544726')
+            ->assertStatus(502)
+            ->assertHeader('Retry-After', '30')
+            ->assertJsonPath('error.code', 'discogs_unavailable');
+    });
 });

@@ -43,7 +43,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
     Route::prefix('releases')->group(function (): void {
         Route::get('search', [ReleaseController::class, 'search']);
         Route::get('barcode/{barcode}', [ReleaseController::class, 'barcode'])
-            ->where('barcode', '[0-9]+');
+            ->where('barcode', '[ -]*[0-9][0-9 -]{0,39}');
         Route::get('{discogsId}', [ReleaseController::class, 'show']);
     });
 });

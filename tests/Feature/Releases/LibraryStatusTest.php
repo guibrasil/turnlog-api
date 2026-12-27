@@ -30,6 +30,7 @@ beforeEach(function (): void {
     // The same album through each endpoint: release 100, a pressing of master 7.
     $album = ['id' => 100, 'title' => 'The Clash - London Calling', 'master_id' => 7];
     $this->fake->fakeSearch(['results' => [$album], 'pagination' => ['page' => 1, 'pages' => 1, 'per_page' => 50, 'items' => 1]]);
+    $this->fake->fakeBarcode('5099748521828', ['results' => [$album]]);
     $this->fake->fakeRelease(100, ['id' => 100, 'title' => 'London Calling', 'master_id' => 7]);
 });
 
@@ -53,6 +54,7 @@ function wish_for_release(User $user, int $discogsId, ?int $masterId = null): Wi
 
 dataset('endpoints', [
     'search' => ['/api/v1/releases/search?q=clash', 'data.0.library'],
+    'barcode' => ['/api/v1/releases/barcode/5099748521828', 'data.0.library'],
     'details' => ['/api/v1/releases/100', 'data.library'],
 ]);
 
@@ -144,10 +146,11 @@ it('never stores library values in the cache', function (): void {
         $written[$event->key] = $event->value;
     });
     $this->getJson('/api/v1/releases/search?q=clash')->assertOk();
+    $this->getJson('/api/v1/releases/barcode/5099748521828')->assertOk();
     $this->getJson('/api/v1/releases/100')->assertOk();
 
     $replies = array_filter($written, fn (string $key): bool => str_starts_with($key, 'discogs:'), ARRAY_FILTER_USE_KEY);
-    expect($replies)->toHaveCount(2)
+    expect($replies)->toHaveCount(3)
         ->and(json_encode($replies))->not->toContain('library', 'collection_item_id', 'owns_other_pressing');
 });
 
