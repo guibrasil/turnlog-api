@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Discogs\DiscogsClient;
+use App\Enums\LibrarySort;
+use App\Enums\SortOrder;
 use App\Exceptions\DuplicateCollectionItemException;
 use App\Models\Collection;
 use App\Models\CollectionItem;
@@ -19,45 +21,22 @@ class CollectionService
     public function __construct(
         private readonly DiscogsClient $discogs,
         private readonly ReleaseImporter $importer,
+        private readonly LibraryQuery $library,
     ) {}
 
     public function getItems(
         User $user,
+        LibrarySort $sort = LibrarySort::AddedAt,
+        ?SortOrder $order = null,
+        ?string $search = null,
         int $page = 1,
-        string $sort = 'added_at',
-        ?string $order = null,
-        ?string $q = null,
     ): LengthAwarePaginator {
-        $order ??= $sort === 'added_at' ? 'desc' : 'asc';
-
         $collection = Collection::firstOrCreate(
             ['user_id' => $user->id],
             ['name' => 'My Collection'],
         );
 
-        $query = $collection->items()
-            ->select('collection_items.*')
-            ->join('releases', 'releases.id', '=', 'collection_items.release_id');
-
-        if ($q !== null && $q !== '') {
-            $search = '%'.strtolower($q).'%';
-            $query->where(function ($inner) use ($search): void {
-                $inner->whereRaw('LOWER(releases.artist) LIKE ?', [$search])
-                    ->orWhereRaw('LOWER(releases.title) LIKE ?', [$search]);
-            });
-        }
-
-        $column = match ($sort) {
-            'artist' => 'releases.artist',
-            'title' => 'releases.title',
-            'year' => 'releases.year',
-            default => 'collection_items.created_at',
-        };
-
-        return $query
-            ->with('release')
-            ->orderBy($column, $order)
-            ->paginate(perPage: 20, page: $page);
+        return $this->library->paginate($collection->items(), $sort, $order, $search, $page);
     }
 
     public function addRelease(User $user, int $discogsId, ?int $wishlistItemId = null): CollectionItem

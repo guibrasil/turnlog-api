@@ -5,33 +5,33 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\AddToWishlistRequest;
-use App\Http\Requests\GetWishlistRequest;
-use App\Http\Resources\WishlistItemResource;
+use App\Http\Requests\ListLibraryRequest;
+use App\Http\Resources\LibraryItemResource;
+use App\Http\Resources\LibraryPageResource;
 use App\Models\User;
 use App\Services\WishlistService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
 class WishlistController extends Controller
 {
     public function __construct(private readonly WishlistService $wishlistService) {}
 
-    public function index(GetWishlistRequest $request): AnonymousResourceCollection
+    public function index(ListLibraryRequest $request): LibraryPageResource
     {
         /** @var User $user */
         $user = $request->user();
 
-        return WishlistItemResource::collection(
-            $this->wishlistService->getItems(
-                user: $user,
-                page: $request->integer('page', 1),
-                sort: $request->validated('sort', 'added_at'),
-                order: $request->validated('order'),
-                q: $request->validated('q'),
-            ),
+        $page = $this->wishlistService->getItems(
+            user: $user,
+            sort: $request->sort(),
+            order: $request->order(),
+            search: $request->validated('q'),
+            page: $request->integer('page', 1),
         );
+
+        return new LibraryPageResource($page, $request->sort());
     }
 
     public function store(AddToWishlistRequest $request): JsonResponse
@@ -44,9 +44,7 @@ class WishlistController extends Controller
             discogsId: $request->integer('discogs_id'),
         );
 
-        $item->load('release');
-
-        return (new WishlistItemResource($item))->response()->setStatusCode(201);
+        return (new LibraryItemResource($item))->response()->setStatusCode(201);
     }
 
     public function destroy(Request $request, int $item): Response

@@ -28,7 +28,7 @@ describe('GET /wishlist', function (): void {
             ->assertOk()
             ->assertJsonStructure([
                 'data' => [['id', 'added_at', 'release' => ['id', 'title', 'artist', 'year', 'cover_url']]],
-                'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+                'meta' => ['page', 'pages', 'per_page', 'total'],
             ])
             ->assertJsonPath('meta.total', 3);
     });

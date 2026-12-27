@@ -28,7 +28,7 @@ describe('GET /collection', function (): void {
             ->assertOk()
             ->assertJsonStructure([
                 'data' => [['id', 'added_at', 'release' => ['id', 'title', 'artist', 'year', 'cover_url']]],
-                'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+                'meta' => ['page', 'pages', 'per_page', 'total'],
             ])
             ->assertJsonPath('meta.total', 3);
     });
@@ -169,7 +169,7 @@ describe('GET /collection — sort & search', function (): void {
             ->assertJsonPath('meta.total', 1);
     });
 
-    it('returns all items when the search query matches nothing', function (): void {
+    it('returns no items when the search query matches nothing', function (): void {
         $collection = Collection::factory()->create(['user_id' => $this->user->id]);
         CollectionItem::factory()->count(2)->create(['collection_id' => $collection->id]);
 
