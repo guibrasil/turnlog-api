@@ -2,7 +2,7 @@
     "info": {
         "_postman_id": "turnlog-api",
         "name": "TurnLog API",
-        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Register (or Login) — token is captured automatically\n2. Search releases or scan a barcode — `discogs_id` is captured from the first result\n3. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n4. Remove or move items as needed\n\n**Variables managed automatically:**\n- `token` — set on Register / Login\n- `discogs_id` — set on Search (first result) and Barcode Lookup\n- `item_id` — set on Add to Collection\n- `wishlist_item_id` — set on Add to Wishlist\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found` |\n| 422 | `validation_failed` |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable` |\n| Other 5xx | `server_error` |",
+        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Register (or Login) — token is captured automatically\n2. Search releases or scan a barcode — `discogs_id` is captured from the first result\n3. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n4. Use \"Got it\" and Undo to move the album between the lists\n5. Remove items as needed\n\n**Variables managed automatically:**\n- `token` — set on Register / Login\n- `discogs_id` — set on Search (first result) and Barcode Lookup\n- `item_id` — set on Add to Collection and Got It\n- `wishlist_item_id` — set on Add to Wishlist and Undo Got It\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found`, also for another collector's records |\n| 422 | `validation_failed` |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable` |\n| Other 5xx | `server_error` |",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "auth": {
@@ -292,7 +292,8 @@
                             "script": {
                                 "exec": [
                                     "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                                    "pm.test('Returns array', () => pm.expect(pm.response.json().data).to.be.an('array'));"
+                                    "pm.test('Returns array', () => pm.expect(pm.response.json().data).to.be.an('array'));",
+                                    "pm.test('Has page details', () => pm.expect(pm.response.json().meta).to.have.all.keys('page', 'pages', 'per_page', 'total'));"
                                 ],
                                 "type": "text/javascript"
                             }
@@ -306,11 +307,34 @@
                             "host": ["{{base_url}}"],
                             "path": ["collection"],
                             "query": [
+                                { "key": "sort", "value": "artist", "description": "added_at (default), artist, title or year", "disabled": true },
+                                { "key": "order", "value": "asc", "description": "asc or desc. The default is desc for added_at and asc for the others", "disabled": true },
+                                { "key": "q", "value": "clash", "description": "Searches the artist and title", "disabled": true },
                                 { "key": "page", "value": "1", "disabled": true }
                             ]
                         },
-                        "description": "Lists the authenticated user's vinyl collection."
-                    }
+                        "description": "Lists the authenticated user's vinyl collection. Pages have 50 items.\n\n`section` is the heading to show: a letter for `artist` and `title` (`#` when there is none), a decade such as `1970s` for `year` (`Unknown` when there is none), and empty for `added_at`. `#` and `Unknown` always come last. Sorting by artist ignores \"The\", \"A\" and \"An\".\n\nThe text fields, `master_id`, `year` and `cover_url` of a release can be null, except `title` and `artist`."
+                    },
+                    "response": [
+                        {
+                            "name": "Sorted by artist",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [{ "key": "Accept", "value": "application/json" }],
+                                "url": {
+                                    "raw": "{{base_url}}/collection?sort=artist",
+                                    "host": ["{{base_url}}"],
+                                    "path": ["collection"],
+                                    "query": [{ "key": "sort", "value": "artist" }]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [{ "key": "Content-Type", "value": "application/json" }],
+                            "body": "{\n    \"data\": [\n        {\n            \"id\": 12,\n            \"added_at\": \"2026-12-27T10:00:00Z\",\n            \"section\": \"C\",\n            \"release\": {\n                \"id\": 249504,\n                \"master_id\": 5460,\n                \"title\": \"London Calling\",\n                \"artist\": \"The Clash\",\n                \"year\": 1979,\n                \"cover_url\": \"https://example.com/cover.jpg\",\n                \"label\": \"CBS\",\n                \"catalog_number\": \"CLASH 3\",\n                \"country\": \"UK\",\n                \"format\": \"Vinyl, LP, Album\",\n                \"genres\": [\n                    \"Rock\"\n                ],\n                \"styles\": [\n                    \"Punk\"\n                ]\n            }\n        }\n    ],\n    \"meta\": {\n        \"page\": 1,\n        \"pages\": 4,\n        \"per_page\": 50,\n        \"total\": 182\n    }\n}"
+                        }
+                    ]
                 },
                 {
                     "name": "Add to Collection",
@@ -319,7 +343,7 @@
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                                    "pm.test('Status 201, or 200 when already saved', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
                                     "const json = pm.response.json();",
                                     "pm.test('Has item id', () => pm.expect(json.data.id).to.be.a('number'));",
                                     "if (json.data && json.data.id) {",
@@ -344,7 +368,42 @@
                             "host": ["{{base_url}}"],
                             "path": ["collection", "items"]
                         },
-                        "description": "Adds a release to the collection. Auto-imports the release from Discogs if not cached locally. `item_id` is saved from the response."
+                        "description": "Adds a release to the collection. Auto-imports the release from Discogs if not cached locally. An album that is already saved returns 200 with the existing item; a new one returns 201. `item_id` is saved from the response."
+                    }
+                },
+                {
+                    "name": "Got It (Move from Wishlist)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 201, or 200 when already saved', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                                    "const json = pm.response.json();",
+                                    "pm.test('Has item id', () => pm.expect(json.data.id).to.be.a('number'));",
+                                    "if (json.data && json.data.id) {",
+                                    "    pm.environment.set('item_id', String(json.data.id));",
+                                    "    console.log('item_id saved:', json.data.id);",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"discogs_id\": {{discogs_id}},\n    \"wishlist_item_id\": {{wishlist_item_id}}\n}",
+                            "options": { "raw": { "language": "json" } }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/collection/items",
+                            "host": ["{{base_url}}"],
+                            "path": ["collection", "items"]
+                        },
+                        "description": "Moves an album from the wishlist to the collection and remembers its wishlist date. Both ids are required and must be the same album, or the answer is 422. Repeating the request returns 200 with the same item. `item_id` is saved from the response."
                     }
                 },
                 {
@@ -384,7 +443,8 @@
                             "script": {
                                 "exec": [
                                     "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                                    "pm.test('Returns array', () => pm.expect(pm.response.json().data).to.be.an('array'));"
+                                    "pm.test('Returns array', () => pm.expect(pm.response.json().data).to.be.an('array'));",
+                                    "pm.test('Has page details', () => pm.expect(pm.response.json().meta).to.have.all.keys('page', 'pages', 'per_page', 'total'));"
                                 ],
                                 "type": "text/javascript"
                             }
@@ -398,11 +458,34 @@
                             "host": ["{{base_url}}"],
                             "path": ["wishlist"],
                             "query": [
+                                { "key": "sort", "value": "artist", "description": "added_at (default), artist, title or year", "disabled": true },
+                                { "key": "order", "value": "asc", "description": "asc or desc. The default is desc for added_at and asc for the others", "disabled": true },
+                                { "key": "q", "value": "clash", "description": "Searches the artist and title", "disabled": true },
                                 { "key": "page", "value": "1", "disabled": true }
                             ]
                         },
-                        "description": "Lists the authenticated user's wishlist."
-                    }
+                        "description": "Lists the authenticated user's wishlist. Pages have 50 items.\n\n`section` is the heading to show: a letter for `artist` and `title` (`#` when there is none), a decade such as `1970s` for `year` (`Unknown` when there is none), and empty for `added_at`. `#` and `Unknown` always come last. Sorting by artist ignores \"The\", \"A\" and \"An\".\n\nThe text fields, `master_id`, `year` and `cover_url` of a release can be null, except `title` and `artist`."
+                    },
+                    "response": [
+                        {
+                            "name": "Sorted by artist",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [{ "key": "Accept", "value": "application/json" }],
+                                "url": {
+                                    "raw": "{{base_url}}/wishlist?sort=artist",
+                                    "host": ["{{base_url}}"],
+                                    "path": ["wishlist"],
+                                    "query": [{ "key": "sort", "value": "artist" }]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [{ "key": "Content-Type", "value": "application/json" }],
+                            "body": "{\n    \"data\": [\n        {\n            \"id\": 12,\n            \"added_at\": \"2026-12-27T10:00:00Z\",\n            \"section\": \"C\",\n            \"release\": {\n                \"id\": 249504,\n                \"master_id\": 5460,\n                \"title\": \"London Calling\",\n                \"artist\": \"The Clash\",\n                \"year\": 1979,\n                \"cover_url\": \"https://example.com/cover.jpg\",\n                \"label\": \"CBS\",\n                \"catalog_number\": \"CLASH 3\",\n                \"country\": \"UK\",\n                \"format\": \"Vinyl, LP, Album\",\n                \"genres\": [\n                    \"Rock\"\n                ],\n                \"styles\": [\n                    \"Punk\"\n                ]\n            }\n        }\n    ],\n    \"meta\": {\n        \"page\": 1,\n        \"pages\": 4,\n        \"per_page\": 50,\n        \"total\": 182\n    }\n}"
+                        }
+                    ]
                 },
                 {
                     "name": "Add to Wishlist",
@@ -411,7 +494,7 @@
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                                    "pm.test('Status 201, or 200 when already saved', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
                                     "const json = pm.response.json();",
                                     "pm.test('Has item id', () => pm.expect(json.data.id).to.be.a('number'));",
                                     "if (json.data && json.data.id) {",
@@ -436,7 +519,42 @@
                             "host": ["{{base_url}}"],
                             "path": ["wishlist", "items"]
                         },
-                        "description": "Adds a release to the wishlist. `wishlist_item_id` is saved from the response."
+                        "description": "Adds a release to the wishlist. An album that is already saved returns 200 with the existing item; a new one returns 201. `wishlist_item_id` is saved from the response."
+                    }
+                },
+                {
+                    "name": "Undo Got It (Move Back)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 201, or 200 when already saved', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                                    "const json = pm.response.json();",
+                                    "pm.test('Has item id', () => pm.expect(json.data.id).to.be.a('number'));",
+                                    "if (json.data && json.data.id) {",
+                                    "    pm.environment.set('wishlist_item_id', String(json.data.id));",
+                                    "    console.log('wishlist_item_id saved:', json.data.id);",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"collection_item_id\": {{item_id}},\n    \"discogs_id\": {{discogs_id}}\n}",
+                            "options": { "raw": { "language": "json" } }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/wishlist/items",
+                            "host": ["{{base_url}}"],
+                            "path": ["wishlist", "items"]
+                        },
+                        "description": "Moves an album back to the wishlist with its original date. `discogs_id` is optional, but with it a repeated request returns 200 with the same item instead of 404. `wishlist_item_id` is saved from the response."
                     }
                 },
                 {
