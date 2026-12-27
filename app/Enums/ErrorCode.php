@@ -20,6 +20,9 @@ enum ErrorCode: string
     case CodeInvalid = 'code_invalid';
     case CodeExpired = 'code_expired';
     case CodeAttemptsExceeded = 'code_attempts_exceeded';
+    case IdentityTokenInvalid = 'identity_token_invalid';
+    case EmailNotVerified = 'email_not_verified';
+    case SignInUnavailable = 'sign_in_unavailable';
 
     public static function fromStatus(int $status): self
     {
@@ -44,9 +47,12 @@ enum ErrorCode: string
             self::ValidationFailed,
             self::CodeInvalid,
             self::CodeExpired,
-            self::CodeAttemptsExceeded => 422,
+            self::CodeAttemptsExceeded,
+            self::IdentityTokenInvalid,
+            self::EmailNotVerified => 422,
             self::TooManyRequests => 429,
-            self::DiscogsUnavailable => 502,
+            self::DiscogsUnavailable,
+            self::SignInUnavailable => 502,
             self::ServerError => 500,
         };
     }
@@ -65,6 +71,9 @@ enum ErrorCode: string
             self::CodeInvalid => 'This code is not correct.',
             self::CodeExpired => 'This code has expired. Please ask for a new one.',
             self::CodeAttemptsExceeded => 'Too many wrong tries. Please ask for a new code.',
+            self::IdentityTokenInvalid => 'This sign-in could not be confirmed. Please try again.',
+            self::EmailNotVerified => 'The email address of this account is not verified.',
+            self::SignInUnavailable => 'This way to sign in is not available right now. Please try again later.',
         };
     }
 }
