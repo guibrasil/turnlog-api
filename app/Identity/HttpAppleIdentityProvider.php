@@ -19,6 +19,8 @@ final class HttpAppleIdentityProvider implements AppleIdentityProvider
 
     private const string TOKEN_URL = 'https://appleid.apple.com/auth/token';
 
+    private const string REVOKE_URL = 'https://appleid.apple.com/auth/revoke';
+
     private const string ISSUER = 'https://appleid.apple.com';
 
     private const int SECONDS_TO_WAIT = 8;
@@ -75,37 +77,66 @@ final class HttpAppleIdentityProvider implements AppleIdentityProvider
         return $refreshToken;
     }
 
+    public function revoke(#[SensitiveParameter] string $refreshToken): void
+    {
+        $response = $this->send(self::REVOKE_URL, [
+            'token' => $refreshToken,
+            'token_type_hint' => 'refresh_token',
+        ]);
+
+        if (! $response->successful() && ! $this->isInvalidGrant($response)) {
+            throw $this->unexpected($response, 'revocation');
+        }
+    }
+
     /**
      * @throws IdentityException
      * @throws IdentityProviderUnavailableException
      */
     private function exchange(#[SensitiveParameter] string $authorizationCode): Response
     {
+        $response = $this->send(self::TOKEN_URL, [
+            'code' => $authorizationCode,
+            'grant_type' => 'authorization_code',
+        ]);
+
+        return match (true) {
+            $response->successful() => $response,
+            $this->isInvalidGrant($response) => throw $this->refusal(),
+            default => throw $this->unexpected($response, 'exchange'),
+        };
+    }
+
+    /**
+     * @param  array<string, string>  $fields
+     *
+     * @throws IdentityProviderUnavailableException
+     */
+    private function send(string $url, #[SensitiveParameter] array $fields): Response
+    {
         try {
-            $response = Http::asForm()->timeout(self::SECONDS_TO_WAIT)->post(self::TOKEN_URL, [
+            return Http::asForm()->timeout(self::SECONDS_TO_WAIT)->post($url, [
                 'client_id' => $this->clientId,
                 'client_secret' => $this->clientSecret->make(),
-                'code' => $authorizationCode,
-                'grant_type' => 'authorization_code',
+                ...$fields,
             ]);
         } catch (ConnectionException $e) {
-            throw new IdentityProviderUnavailableException('Could not connect to '.self::TOKEN_URL.'.', previous: $e);
+            throw new IdentityProviderUnavailableException("Could not connect to {$url}.", previous: $e);
         }
+    }
 
-        if ($response->successful()) {
-            return $response;
-        }
+    /** The code or token is wrong, used or too old. Any other error is about our settings, or Apple itself. */
+    private function isInvalidGrant(Response $response): bool
+    {
+        return $response->json('error') === 'invalid_grant';
+    }
 
+    private function unexpected(Response $response, string $request): IdentityProviderUnavailableException
+    {
         $error = $response->json('error');
-
-        // The code is wrong, used or too old. Any other error is about our settings, or Apple itself.
-        if ($error === 'invalid_grant') {
-            throw $this->refusal();
-        }
-
         $reason = is_string($error) ? $error : 'no reason';
 
-        throw new IdentityProviderUnavailableException("Apple refused the exchange (status {$response->status()}, {$reason}).");
+        return new IdentityProviderUnavailableException("Apple refused the {$request} (status {$response->status()}, {$reason}).");
     }
 
     private function refusal(): IdentityException

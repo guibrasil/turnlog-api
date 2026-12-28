@@ -23,6 +23,7 @@ class SocialSignInService
         private readonly AppleIdentityProvider $apple,
         private readonly GoogleIdentityProvider $google,
         private readonly SessionService $sessions,
+        private readonly AppleRevocationService $appleRevocations,
     ) {}
 
     /**
@@ -70,6 +71,7 @@ class SocialSignInService
 
             if ($refreshToken !== null) {
                 $account->update(['refresh_token' => $refreshToken]);
+                $this->appleRevocations->cancelFor($identity->userId);
             }
 
             $this->saveFirstName($account->user, $name);
