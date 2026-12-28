@@ -72,6 +72,16 @@ it('opens the same account for another provider account with the same verified e
         ->assertJsonPath('data.user.providers', ['email', 'google']);
 });
 
+it('does not open the account of an Apple user with the same user id', function (): void {
+    $appleUser = User::factory()->create(['email' => 'sam@example.com']);
+    $appleUser->socialAccounts()->create(['provider' => 'apple', 'provider_user_id' => 'google-1']);
+
+    $response = signInWithFake()->assertOk()->assertJsonPath('data.user.email', 'alex@example.com');
+
+    expect($response->json('data.user.id'))->not->toBe($appleUser->id)
+        ->and($appleUser->tokens()->count())->toBe(0);
+});
+
 it('refuses an email that is not verified, and links and creates nothing', function (): void {
     $user = User::factory()->create(['email' => 'alex@example.com']);
     $this->provider->is('google-1', null);
