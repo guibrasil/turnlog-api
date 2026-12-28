@@ -885,7 +885,7 @@
                             "host": ["{{base_url}}"],
                             "path": ["collection", "items"]
                         },
-                        "description": "Adds a release to the collection. Auto-imports the release from Discogs if not cached locally. An album that is already saved returns 200 with the existing item; a new one returns 201. `item_id` is saved from the response."
+                        "description": "Adds a release to the collection. Auto-imports the release from Discogs if not cached locally. An album that is already saved returns 200 with the existing item; a new one returns 201. Either way, the album leaves the wishlist if it was there, and its wishlist date is remembered for Undo. `item_id` is saved from the response."
                     }
                 },
                 {

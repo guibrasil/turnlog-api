@@ -48,11 +48,7 @@ class LibraryMoveService
 
             $this->ensureSameAlbum('wishlist_item_id', $wishlistItem->release_id, $releaseId);
 
-            $item = $collection->items()->createOrFirst(['release_id' => $wishlistItem->release_id]);
-            $item->update(['wishlisted_at' => $wishlistItem->created_at]);
-            $wishlistItem->delete();
-
-            return $item;
+            return $this->collections->takeFromWishlist($collection, $wishlistItem);
         });
     }
 
