@@ -11,6 +11,8 @@ use App\Models\AppleRevocation;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Ends the link with Apple of deleted accounts. Each revocation is saved until
@@ -18,6 +20,9 @@ use Illuminate\Contracts\Encryption\DecryptException;
  */
 class AppleRevocationService
 {
+    /** So that a token Apple never accepts isn't kept for ever. */
+    public const int DAYS_TO_TRY = 30;
+
     public function __construct(private readonly AppleIdentityProvider $apple) {}
 
     /**
@@ -67,5 +72,33 @@ class AppleRevocationService
         $revocation->delete();
 
         return true;
+    }
+
+    /** Tries every waiting revocation once, and gives up on those that have failed for too long. */
+    public function attemptAll(): AppleRevocationResult
+    {
+        $ids = AppleRevocation::orderBy('id')->pluck('id');
+        $failed = $ids->reject($this->attempt(...));
+        $givenUp = $this->giveUp($failed);
+
+        return new AppleRevocationResult(
+            revoked: $ids->count() - $failed->count(),
+            waiting: $failed->count() - $givenUp,
+            givenUp: $givenUp,
+        );
+    }
+
+    /** @param Collection<int, int> $failedIds */
+    private function giveUp(Collection $failedIds): int
+    {
+        $givenUp = AppleRevocation::whereKey($failedIds)
+            ->where('created_at', '<=', now()->subDays(self::DAYS_TO_TRY))
+            ->delete();
+
+        if ($givenUp > 0) {
+            Log::error('Gave up revoking Apple sign-ins after '.self::DAYS_TO_TRY.' days.', ['count' => $givenUp]);
+        }
+
+        return $givenUp;
     }
 }

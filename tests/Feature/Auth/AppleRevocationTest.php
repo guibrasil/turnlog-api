@@ -133,3 +133,78 @@ it('never writes the token or the private key in the log', function (Closure $re
     'no connection' => [fn () => throw new ConnectionException('Timed out'), 'Could not connect'],
     'refused' => [fn () => Http::response(['error' => 'invalid_client'], 400), 'invalid_client'],
 ]);
+
+describe('trying again later', function (): void {
+    beforeEach(function (): void {
+        $this->wait = fn (string $token): AppleRevocation => AppleRevocation::create([
+            'apple_user_hash' => AppleRevocation::hashOf($token),
+            'refresh_token' => $token,
+        ]);
+    });
+
+    it('revokes once Apple is available again', function (): void {
+        $this->reply = fn () => Http::response('', 503);
+        $this->actingAs(appleCollector())->deleteJson('/api/v1/profile')->assertNoContent();
+        $this->artisan('apple:revoke-pending')->expectsOutput('Revoked: 0. Waiting: 1. Given up: 0.')->assertSuccessful();
+        $this->assertDatabaseCount('apple_revocations', 1);
+
+        $this->reply = fn () => Http::response();
+        $this->artisan('apple:revoke-pending')->expectsOutput('Revoked: 1. Waiting: 0. Given up: 0.')->assertSuccessful();
+
+        $this->assertDatabaseCount('apple_revocations', 0);
+        expect(Http::recorded()->last()[0]['token'])->toBe('refresh-1');
+    });
+
+    it('goes on after one that fails', function (): void {
+        ($this->wait)('unreadable');
+        DB::table('apple_revocations')->update(['refresh_token' => 'saved with another app key']);
+        array_map($this->wait, ['refused', 'accepted']);
+        $this->reply = fn (Request $request) => Http::response('', $request['token'] === 'refused' ? 503 : 200);
+
+        $this->artisan('apple:revoke-pending')->expectsOutput('Revoked: 1. Waiting: 2. Given up: 0.')->assertSuccessful();
+
+        expect(AppleRevocation::pluck('id')->all())->toBe([1, 2]);
+    });
+
+    it('gives up after 30 days, and says so in the log', function (): void {
+        $this->reply = fn () => Http::response('', 503);
+        ($this->wait)('s3cret-old');
+        $this->travel(1)->day();
+        ($this->wait)('s3cret-newer');
+        $this->travel(29)->days();
+
+        $log = logWrittenDuring(fn () => $this->artisan('apple:revoke-pending')
+            ->expectsOutput('Revoked: 0. Waiting: 1. Given up: 1.')
+            ->assertSuccessful()
+            ->run());
+
+        expect(AppleRevocation::sole()->refresh_token)->toBe('s3cret-newer')
+            ->and($log)->toContain('Gave up revoking Apple sign-ins after 30 days. {"count":1}')->not->toContain('s3cret');
+    });
+
+    it('tries one last time before giving up', function (): void {
+        ($this->wait)('old');
+        $this->travel(40)->days();
+
+        $this->artisan('apple:revoke-pending')->expectsOutput('Revoked: 1. Waiting: 0. Given up: 0.')->assertSuccessful();
+    });
+
+    it('does nothing while another run is busy', function (): void {
+        ($this->wait)('waiting');
+        $this->reply = function () {
+            $this->artisan('apple:revoke-pending')->assertSuccessful()->run();
+
+            return Http::response();
+        };
+
+        $this->artisan('apple:revoke-pending')->assertSuccessful()->run();
+
+        Http::assertSentCount(1);
+    });
+
+    it('does nothing when none is waiting', function (): void {
+        $this->artisan('apple:revoke-pending')->expectsOutput('Revoked: 0. Waiting: 0. Given up: 0.')->assertSuccessful();
+
+        Http::assertNothingSent();
+    });
+});
