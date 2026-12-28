@@ -26,4 +26,18 @@ interface AppleIdentityProvider
      * @throws IdentityProviderUnavailableException
      */
     public function refreshToken(#[SensitiveParameter] string $authorizationCode, ProviderIdentity $identity): string;
+
+    /**
+     * Ends the link between the collector's Apple Account and our app. A token
+     * that no longer works needs nothing more, so it is accepted too.
+     *
+     * @throws IdentityProviderUnavailableException when Apple doesn't confirm it
+     */
+    public function revoke(#[SensitiveParameter] string $refreshToken): void;
+
+    /**
+     * @throws IdentityException when it is not from Apple, or not for our app
+     * @throws IdentityProviderUnavailableException
+     */
+    public function readNotification(#[SensitiveParameter] string $payload): AppleNotification;
 }

@@ -53,6 +53,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('auth', fn (Request $request): Limit => Limit::perMinute(10)->by($request->ip())
         );
 
+        RateLimiter::for('apple-notifications', fn (Request $request): Limit => Limit::perMinute(300)->by($request->ip())
+        );
+
         RateLimiter::for('email-codes', fn (Request $request): array => $this->emailCodeLimits($request));
     }
 

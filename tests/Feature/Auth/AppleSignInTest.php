@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\AppleRevocation;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Firebase\JWT\JWT;
@@ -208,6 +209,30 @@ describe('the authorization code', function (): void {
 
         $this->assertDatabaseCount('users', 0);
     });
+});
+
+it('dates each sign-in, even when Apple gives the same refresh token', function (): void {
+    $this->travelTo('2026-12-27 10:00:00');
+    signInWithApple();
+    $this->travelTo('2026-12-28 10:00:00');
+
+    signInWithApple()->assertOk();
+
+    expect(SocialAccount::sole()->updated_at->toDateTimeString())->toBe('2026-12-28 10:00:00');
+});
+
+it('forgets a waiting revocation when the same person signs up again', function (): void {
+    foreach ([APPLE_USER, 'another-user'] as $appleUserId) {
+        AppleRevocation::create([
+            'apple_user_hash' => AppleRevocation::hashOf($appleUserId),
+            'refresh_token' => "old-{$appleUserId}",
+        ]);
+    }
+
+    signInWithApple()->assertOk()->assertJsonPath('data.is_new_user', true);
+
+    expect(AppleRevocation::sole()->refresh_token)->toBe('old-another-user')
+        ->and(SocialAccount::sole()->refresh_token)->toBe('refresh-1');
 });
 
 it('is sign_in_unavailable and saves nothing when Apple gives no refresh token', function (Closure $exchange): void {

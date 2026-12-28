@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Auth\AppleNotificationController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailCodeController;
 use App\Http\Controllers\Auth\SocialSignInController;
@@ -21,6 +22,10 @@ Route::patterns([
 Route::post('auth/email-codes', [EmailCodeController::class, 'store'])
     ->middleware(ThrottleOneAtATime::class.':email-codes');
 
+// Called by Apple's servers. The limit for signing in could make us miss some.
+Route::post('auth/apple/notifications', [AppleNotificationController::class, 'store'])
+    ->middleware('throttle:apple-notifications');
+
 Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
     Route::post('email-codes/verify', [EmailCodeController::class, 'verify']);
     Route::post('apple', [SocialSignInController::class, 'apple']);
@@ -34,6 +39,7 @@ Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
     Route::get('profile', [ProfileController::class, 'show']);
     Route::patch('profile', [ProfileController::class, 'update']);
+    Route::delete('profile', [ProfileController::class, 'destroy']);
     Route::get('profile/stats', [ProfileController::class, 'stats']);
 
     Route::prefix('collection')->group(function (): void {

@@ -9,7 +9,6 @@ use App\Exceptions\EmailCodeException;
 use App\Mail\SignInCodeMail;
 use App\Models\EmailCode;
 use App\Support\EmailAddress;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use SensitiveParameter;
 
@@ -54,7 +53,7 @@ class EmailCodeService
     {
         $emailCode = $this->check($email, $code);
 
-        $session = DB::transaction(function () use ($emailCode, $email, $deviceName): UserSession {
+        $session = $this->sessions->saveTogether(function () use ($emailCode, $email, $deviceName): UserSession {
             $this->markAsUsed($emailCode);
 
             return $this->sessions->startWithConfirmedEmail($email, $deviceName);

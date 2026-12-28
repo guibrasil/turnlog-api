@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\SocialProvider;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
@@ -54,7 +56,12 @@ class User extends Authenticatable
      */
     public function providers(): array
     {
-        $social = $this->socialAccounts()->pluck('provider')->map->value->unique()->sort()->values()->all();
+        // Without a refresh token, the collector has stopped using Apple with Turnlog.
+        $social = $this->socialAccounts()
+            ->whereNot(fn (Builder $query): Builder => $query
+                ->where('provider', SocialProvider::Apple)
+                ->whereNull('refresh_token'))
+            ->pluck('provider')->map->value->unique()->sort()->values()->all();
 
         return $this->email_verified_at === null ? $social : ['email', ...$social];
     }

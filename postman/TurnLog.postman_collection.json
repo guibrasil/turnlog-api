@@ -289,6 +289,53 @@
                     }
                 },
                 {
+                    "name": "Apple Notification",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"payload\": \"{{apple_notification}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/auth/apple/notifications",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "auth",
+                                "apple",
+                                "notifications"
+                            ]
+                        },
+                        "description": "Called by Apple's servers, never by the apps. `payload` is a token signed by Apple, so only a real one is accepted.\n\n- The collector stopped using Apple with Turnlog: every device is signed out. The account and its records stay.\n- The collector deleted their Apple Account: every device is signed out and the Apple link is removed. The account is deleted only if nothing else can open it: a Hide My Email address, and no other linked account.\n- Anything else changes nothing.\n\nReturns 200 with no body, also for a repeated notification or an unknown person.\n\nErrors:\n\n- `identity_token_invalid` (422): it is not from Apple, or not for this server's app.\n- `sign_in_unavailable` (502): Apple's public keys can't be fetched, or `APPLE_CLIENT_ID` is missing."
+                    }
+                },
+                {
                     "name": "Logout",
                     "event": [
                         {
@@ -1049,6 +1096,47 @@
                             "path": ["wishlist", "items", "{{wishlist_item_id}}"]
                         },
                         "description": "Removes an item from the wishlist by `wishlist_item_id`."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Delete Account",
+            "item": [
+                {
+                    "name": "Delete My Account",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 204', () => pm.response.to.have.status(204));",
+                                    "if (pm.response.code === 204) {",
+                                    "    pm.environment.unset('token');",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/profile",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "profile"
+                            ]
+                        },
+                        "description": "Deletes the account of `{{token}}`, its collection, its wishlist and every sign-in. **This can't be undone.** It is the last request, so that running the whole collection deletes the account only at the end.\n\nReturns 204 with no body. The token then stops working, so a repeated request returns 401. Signing in again with the same email starts an empty account.\n\nAn Apple sign-in is also revoked at Apple, after the answer. If Apple isn't available, the server tries again later."
                     }
                 }
             ]

@@ -19,6 +19,12 @@ final class EmailAddress
         return Validator::make(['email' => $email], ['email' => self::RULES])->passes();
     }
 
+    /** Hide My Email gives an address of its own, which forwards to the real one. */
+    public static function isHiddenByApple(string $email): bool
+    {
+        return str_ends_with($email, '@privaterelay.appleid.com');
+    }
+
     /** Every email is saved, searched and limited in this form. */
     public static function normalize(string $email): string
     {
