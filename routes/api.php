@@ -34,6 +34,7 @@ Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
     Route::get('profile', [ProfileController::class, 'show']);
     Route::patch('profile', [ProfileController::class, 'update']);
+    Route::delete('profile', [ProfileController::class, 'destroy']);
     Route::get('profile/stats', [ProfileController::class, 'stats']);
 
     Route::prefix('collection')->group(function (): void {

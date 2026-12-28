@@ -12,11 +12,8 @@ use App\Identity\GoogleIdentityProvider;
 use App\Identity\ProviderIdentity;
 use App\Models\SocialAccount;
 use App\Models\User;
-use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use SensitiveParameter;
-use Throwable;
 
 class SocialSignInService
 {
@@ -80,12 +77,7 @@ class SocialSignInService
             return $this->sessions->start($account->user, $deviceName);
         };
 
-        // Two first sign-ins at the same moment can't both save the account. The second one then finds it.
-        $session = retry(
-            times: 2,
-            callback: fn (): UserSession => DB::transaction($openAccount),
-            when: fn (Throwable $e): bool => $e instanceof UniqueConstraintViolationException,
-        );
+        $session = $this->sessions->saveTogether($openAccount);
 
         defer(fn () => $this->sessions->deleteUnused());
 
@@ -95,9 +87,15 @@ class SocialSignInService
     /** By the provider's user id, because the email can change. */
     private function find(ProviderIdentity $identity): ?SocialAccount
     {
-        return SocialAccount::where('provider', $identity->provider)
+        $account = SocialAccount::where('provider', $identity->provider)
             ->where('provider_user_id', $identity->userId)
             ->first();
+
+        if ($account !== null) {
+            $this->sessions->lockAccount($account->user_id);
+        }
+
+        return $account;
     }
 
     /**
