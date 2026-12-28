@@ -34,4 +34,10 @@ interface AppleIdentityProvider
      * @throws IdentityProviderUnavailableException when Apple doesn't confirm it
      */
     public function revoke(#[SensitiveParameter] string $refreshToken): void;
+
+    /**
+     * @throws IdentityException when it is not from Apple, or not for our app
+     * @throws IdentityProviderUnavailableException
+     */
+    public function readNotification(#[SensitiveParameter] string $payload): AppleNotification;
 }

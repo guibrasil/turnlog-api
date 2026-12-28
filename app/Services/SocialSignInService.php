@@ -70,7 +70,8 @@ class SocialSignInService
             $account = $this->find($identity) ?? $this->link($identity);
 
             if ($refreshToken !== null) {
-                $account->update(['refresh_token' => $refreshToken]);
+                // Always a new date, even for the same token: Apple's older notifications are then ignored.
+                $account->fill(['refresh_token' => $refreshToken])->touch();
                 $this->appleRevocations->cancelFor($identity->userId);
             }
 

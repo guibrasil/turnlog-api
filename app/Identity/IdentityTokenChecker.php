@@ -43,6 +43,20 @@ final class IdentityTokenChecker
      */
     public function check(#[SensitiveParameter] string $token): stdClass
     {
+        $claims = $this->checkOrigin($token);
+
+        return isset($claims->exp) && $this->isUserId($claims->sub ?? null) ? $claims : throw $this->refusal();
+    }
+
+    /**
+     * Only proves that the provider made the token, and for our app. Enough for
+     * a notification, which has no expiry, but never for signing in.
+     *
+     * @throws IdentityException
+     * @throws IdentityProviderUnavailableException
+     */
+    public function checkOrigin(#[SensitiveParameter] string $token): stdClass
+    {
         if ($this->audiences === []) {
             throw new IdentityProviderUnavailableException('No client id is set for this provider.');
         }
@@ -50,9 +64,7 @@ final class IdentityTokenChecker
         $claims = $this->decode($token);
 
         $isForUs = in_array($claims->iss ?? null, $this->issuers, strict: true)
-            && in_array($claims->aud ?? null, $this->audiences, strict: true)
-            && isset($claims->exp)
-            && $this->isUserId($claims->sub ?? null);
+            && in_array($claims->aud ?? null, $this->audiences, strict: true);
 
         return $isForUs ? $claims : throw $this->refusal();
     }

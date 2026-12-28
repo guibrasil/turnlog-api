@@ -89,6 +89,11 @@ final class HttpAppleIdentityProvider implements AppleIdentityProvider
         }
     }
 
+    public function readNotification(#[SensitiveParameter] string $payload): AppleNotification
+    {
+        return AppleNotification::from($this->tokens->checkOrigin($payload)) ?? throw $this->refusal();
+    }
+
     /**
      * @throws IdentityException
      * @throws IdentityProviderUnavailableException

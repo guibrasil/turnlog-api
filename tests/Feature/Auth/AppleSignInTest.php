@@ -211,6 +211,16 @@ describe('the authorization code', function (): void {
     });
 });
 
+it('dates each sign-in, even when Apple gives the same refresh token', function (): void {
+    $this->travelTo('2026-12-27 10:00:00');
+    signInWithApple();
+    $this->travelTo('2026-12-28 10:00:00');
+
+    signInWithApple()->assertOk();
+
+    expect(SocialAccount::sole()->updated_at->toDateTimeString())->toBe('2026-12-28 10:00:00');
+});
+
 it('forgets a waiting revocation when the same person signs up again', function (): void {
     foreach ([APPLE_USER, 'another-user'] as $appleUserId) {
         AppleRevocation::create([
