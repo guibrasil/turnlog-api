@@ -8,6 +8,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -41,6 +42,11 @@ class User extends Authenticatable
         return $this->hasManyThrough(WishlistItem::class, Wishlist::class);
     }
 
+    public function socialAccounts(): HasMany
+    {
+        return $this->hasMany(SocialAccount::class);
+    }
+
     /**
      * The ways this collector can sign in.
      *
@@ -48,7 +54,9 @@ class User extends Authenticatable
      */
     public function providers(): array
     {
-        return $this->email_verified_at === null ? [] : ['email'];
+        $social = $this->socialAccounts()->pluck('provider')->map->value->unique()->sort()->values()->all();
+
+        return $this->email_verified_at === null ? $social : ['email', ...$social];
     }
 
     /** @return array<string, string> */

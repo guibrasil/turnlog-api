@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Exceptions\ApiErrorRenderer;
 use App\Exceptions\EmailCodeException;
+use App\Exceptions\Identity\IdentityException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -23,8 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // A mistyped code is not a fault.
-        $exceptions->dontReport(EmailCodeException::class);
+        // A mistyped code or a refused token is not a fault.
+        $exceptions->dontReport([EmailCodeException::class, IdentityException::class]);
 
         $exceptions->render(
             fn (Throwable $e, Request $request): ?JsonResponse => (new ApiErrorRenderer)->render($e, $request),

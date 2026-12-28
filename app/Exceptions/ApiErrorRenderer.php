@@ -8,6 +8,8 @@ use App\Enums\ErrorCode;
 use App\Exceptions\Discogs\DiscogsException;
 use App\Exceptions\Discogs\DiscogsNotFoundException;
 use App\Exceptions\Discogs\DiscogsRateLimitException;
+use App\Exceptions\Identity\IdentityException;
+use App\Exceptions\Identity\IdentityProviderUnavailableException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +34,8 @@ final class ApiErrorRenderer
         return match (true) {
             $e instanceof ValidationException => $this->respond(ErrorCode::ValidationFailed, fields: $e->errors()),
             $e instanceof AuthenticationException => $this->respond(ErrorCode::Unauthenticated),
-            $e instanceof EmailCodeException => $this->respond($e->errorCode()),
+            $e instanceof EmailCodeException, $e instanceof IdentityException => $this->respond($e->errorCode()),
+            $e instanceof IdentityProviderUnavailableException => $this->respond(ErrorCode::SignInUnavailable),
             $e instanceof DiscogsNotFoundException => $this->respond(ErrorCode::NotFound),
             $e instanceof DiscogsRateLimitException => $this->respond(
                 ErrorCode::DiscogsUnavailable,

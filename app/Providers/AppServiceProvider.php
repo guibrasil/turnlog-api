@@ -7,6 +7,10 @@ namespace App\Providers;
 use App\Discogs\CachingDiscogsClient;
 use App\Discogs\DiscogsClient;
 use App\Discogs\HttpDiscogsClient;
+use App\Identity\AppleIdentityProvider;
+use App\Identity\GoogleIdentityProvider;
+use App\Identity\HttpAppleIdentityProvider;
+use App\Identity\HttpGoogleIdentityProvider;
 use App\Models\EmailCode;
 use App\Services\SessionService;
 use App\Support\EmailAddress;
@@ -23,6 +27,17 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(DiscogsClient::class, fn (): CachingDiscogsClient => new CachingDiscogsClient(
             new HttpDiscogsClient(token: config('services.discogs.token')),
+        ));
+
+        $this->app->singleton(AppleIdentityProvider::class, fn (): HttpAppleIdentityProvider => new HttpAppleIdentityProvider(
+            clientId: config('services.apple.client_id'),
+            teamId: config('services.apple.team_id'),
+            keyId: config('services.apple.key_id'),
+            privateKey: config('services.apple.private_key'),
+        ));
+
+        $this->app->singleton(GoogleIdentityProvider::class, fn (): HttpGoogleIdentityProvider => new HttpGoogleIdentityProvider(
+            clientIds: config('services.google.client_ids'),
         ));
     }
 

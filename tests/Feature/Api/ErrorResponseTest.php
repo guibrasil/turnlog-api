@@ -42,6 +42,9 @@ it('publishes a fixed set of codes', function (): void {
         'code_invalid',
         'code_expired',
         'code_attempts_exceeded',
+        'identity_token_invalid',
+        'email_not_verified',
+        'sign_in_unavailable',
     ]);
 });
 
