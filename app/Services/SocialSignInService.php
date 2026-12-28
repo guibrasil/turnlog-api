@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Enums\ErrorCode;
 use App\Exceptions\Identity\IdentityException;
 use App\Exceptions\Identity\IdentityProviderUnavailableException;
+use App\Identity\AppleIdentityProvider;
 use App\Identity\GoogleIdentityProvider;
 use App\Identity\ProviderIdentity;
 use App\Models\SocialAccount;
@@ -22,9 +23,32 @@ class SocialSignInService
     private const int LONGEST_NAME = 255;
 
     public function __construct(
+        private readonly AppleIdentityProvider $apple,
         private readonly GoogleIdentityProvider $google,
         private readonly SessionService $sessions,
     ) {}
+
+    /**
+     * Without a refresh token the sign-in fails, because the account could then
+     * never be revoked at Apple.
+     *
+     * @param  string|null  $name  Apple gives it to the app only the first time, and never puts it in the token
+     *
+     * @throws IdentityException
+     * @throws IdentityProviderUnavailableException
+     */
+    public function signInWithApple(
+        #[SensitiveParameter] string $identityToken,
+        #[SensitiveParameter] string $authorizationCode,
+        #[SensitiveParameter] string $nonce,
+        ?string $name,
+        string $deviceName,
+    ): UserSession {
+        $identity = $this->apple->identify($identityToken, $nonce);
+        $refreshToken = $this->apple->refreshToken($authorizationCode, $identity);
+
+        return $this->signIn($identity, $name, $deviceName, $refreshToken);
+    }
 
     /**
      * @throws IdentityException
@@ -32,18 +56,34 @@ class SocialSignInService
      */
     public function signInWithGoogle(#[SensitiveParameter] string $idToken, string $deviceName): UserSession
     {
-        return $this->signIn($this->google->identify($idToken), $deviceName);
+        $identity = $this->google->identify($idToken);
+
+        return $this->signIn($identity, $identity->name, $deviceName);
     }
 
     /** @throws IdentityException */
-    private function signIn(ProviderIdentity $identity, string $deviceName): UserSession
-    {
+    private function signIn(
+        ProviderIdentity $identity,
+        ?string $name,
+        string $deviceName,
+        #[SensitiveParameter] ?string $refreshToken = null,
+    ): UserSession {
+        $openAccount = function () use ($identity, $name, $deviceName, $refreshToken): UserSession {
+            $account = $this->find($identity) ?? $this->link($identity);
+
+            if ($refreshToken !== null) {
+                $account->update(['refresh_token' => $refreshToken]);
+            }
+
+            $this->saveFirstName($account->user, $name);
+
+            return $this->sessions->start($account->user, $deviceName);
+        };
+
         // Two first sign-ins at the same moment can't both save the account. The second one then finds it.
         $session = retry(
             times: 2,
-            callback: fn (): UserSession => DB::transaction(
-                fn (): UserSession => $this->sessions->start($this->owner($identity), $deviceName),
-            ),
+            callback: fn (): UserSession => DB::transaction($openAccount),
             when: fn (Throwable $e): bool => $e instanceof UniqueConstraintViolationException,
         );
 
@@ -52,41 +92,36 @@ class SocialSignInService
         return $session;
     }
 
+    /** By the provider's user id, because the email can change. */
+    private function find(ProviderIdentity $identity): ?SocialAccount
+    {
+        return SocialAccount::where('provider', $identity->provider)
+            ->where('provider_user_id', $identity->userId)
+            ->first();
+    }
+
     /**
-     * The provider's user id decides. The email is only used the first time,
-     * and only when the provider says it is verified.
+     * Only an email that the provider has verified can open an existing account.
      *
      * @throws IdentityException
      */
-    private function owner(ProviderIdentity $identity): User
-    {
-        $user = SocialAccount::where('provider', $identity->provider)
-            ->where('provider_user_id', $identity->userId)
-            ->first()
-            ?->user;
-
-        $user ??= $this->link($identity);
-
-        if ($user->name === null && filled($identity->name)) {
-            $user->update(['name' => Str::substr(trim($identity->name), 0, self::LONGEST_NAME)]);
-        }
-
-        return $user;
-    }
-
-    /** @throws IdentityException */
-    private function link(ProviderIdentity $identity): User
+    private function link(ProviderIdentity $identity): SocialAccount
     {
         if ($identity->verifiedEmail === null) {
             throw new IdentityException(ErrorCode::EmailNotVerified);
         }
 
         $user = $this->sessions->ownerOfConfirmedEmail($identity->verifiedEmail);
-        $user->socialAccounts()->create([
-            'provider' => $identity->provider,
-            'provider_user_id' => $identity->userId,
-        ]);
 
-        return $user;
+        return $user->socialAccounts()
+            ->create(['provider' => $identity->provider, 'provider_user_id' => $identity->userId])
+            ->setRelation('user', $user);
+    }
+
+    private function saveFirstName(User $user, ?string $name): void
+    {
+        if ($user->name === null && filled($name)) {
+            $user->update(['name' => Str::substr(trim($name), 0, self::LONGEST_NAME)]);
+        }
     }
 }

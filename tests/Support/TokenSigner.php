@@ -24,6 +24,11 @@ final class TokenSigner
         return self::key($keyId)['jwk'];
     }
 
+    public static function privateKey(string $keyId = 'key-1'): string
+    {
+        return self::key($keyId)['private'];
+    }
+
     /** @param array<string, mixed> $claims */
     public static function sign(array $claims, string $keyId = 'key-1', ?string $signedBy = null, string $algorithm = 'RS256'): string
     {

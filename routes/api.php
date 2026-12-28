@@ -23,6 +23,7 @@ Route::post('auth/email-codes', [EmailCodeController::class, 'store'])
 
 Route::prefix('auth')->middleware('throttle:auth')->group(function (): void {
     Route::post('email-codes/verify', [EmailCodeController::class, 'verify']);
+    Route::post('apple', [SocialSignInController::class, 'apple']);
     Route::post('google', [SocialSignInController::class, 'google']);
 
     Route::middleware('auth:sanctum')->group(function (): void {

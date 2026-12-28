@@ -40,6 +40,14 @@ return [
     ],
 
     // Tokens made for any other app are refused, so each server lists only its own apps.
+    'apple' => [
+        'client_id' => env('APPLE_CLIENT_ID'),
+        'team_id' => env('APPLE_TEAM_ID'),
+        'key_id' => env('APPLE_KEY_ID'),
+        // The key file from Apple, as one line of base64.
+        'private_key' => env('APPLE_PRIVATE_KEY'),
+    ],
+
     'google' => [
         'client_ids' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('GOOGLE_CLIENT_IDS'))))),
     ],
