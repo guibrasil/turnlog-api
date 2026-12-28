@@ -10,6 +10,7 @@ use App\Models\Release;
 use App\Models\User;
 use App\Models\Wishlist;
 use App\Models\WishlistItem;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function (): void {
@@ -45,6 +46,13 @@ function gotIt(int $wishlistItemId, ?int $discogsId = null): TestResponse
     return test()->postJson('/api/v1/collection/items', [
         'discogs_id' => $discogsId ?? test()->release->discogs_id,
         'wishlist_item_id' => $wishlistItemId,
+    ]);
+}
+
+function addToCollection(?int $discogsId = null): TestResponse
+{
+    return test()->postJson('/api/v1/collection/items', [
+        'discogs_id' => $discogsId ?? test()->release->discogs_id,
     ]);
 }
 
@@ -183,4 +191,87 @@ it('needs an album or an item to add to the wishlist', function (): void {
     $this->postJson('/api/v1/wishlist/items')
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['discogs_id'], 'error.fields');
+});
+
+it('takes an album off the wishlist when it is added to the collection', function (): void {
+    $other = WishlistItem::factory()->create(['wishlist_id' => $this->wishlist->id]);
+    $wishlistItem = wishedOn('2026-03-04 05:06:07');
+
+    $itemId = addToCollection()
+        ->assertCreated()
+        ->assertJsonPath('data.added_at', '2026-12-27T10:00:00Z')
+        ->json('data.id');
+    $this->assertModelMissing($wishlistItem);
+    $this->assertModelExists($other);
+
+    undo($itemId)->assertCreated()->assertJsonPath('data.added_at', '2026-03-04T05:06:07Z');
+});
+
+it('takes an album off the wishlist when it is already in the collection', function (): void {
+    $item = owned();
+    wishedOn('2026-03-04 05:06:07');
+
+    addToCollection()
+        ->assertOk()
+        ->assertJsonPath('data.id', $item->id)
+        ->assertJsonPath('data.added_at', '2026-01-01T10:00:00Z');
+    $this->assertDatabaseCount('wishlist_items', 0);
+    $this->assertDatabaseCount('collection_items', 1);
+
+    undo($item->id)->assertCreated()->assertJsonPath('data.added_at', '2026-03-04T05:06:07Z');
+});
+
+it('adds an album that is not on the wishlist without a wishlist date', function (): void {
+    $itemId = addToCollection()->assertCreated()->json('data.id');
+
+    $this->assertDatabaseHas('collection_items', ['id' => $itemId, 'wishlisted_at' => null]);
+});
+
+it('keeps the wishlist date when the album is added again', function (): void {
+    wishedOn('2026-03-04 05:06:07');
+    $itemId = addToCollection()->json('data.id');
+
+    addToCollection()->assertOk()->assertJsonPath('data.id', $itemId);
+
+    undo($itemId)->assertCreated()->assertJsonPath('data.added_at', '2026-03-04T05:06:07Z');
+});
+
+it('leaves the wishlist of another collector alone when an album is added', function (): void {
+    $theirWish = WishlistItem::factory()->create(['release_id' => $this->release->id]);
+
+    $itemId = addToCollection()->assertCreated()->json('data.id');
+
+    $this->assertModelExists($theirWish);
+    $this->assertDatabaseHas('collection_items', ['id' => $itemId, 'wishlisted_at' => null]);
+});
+
+it('changes neither list when adding a wishlist album fails halfway', function (): void {
+    WishlistItem::deleting(fn () => throw new RuntimeException('Failure'));
+    $wishlistItem = wishedOn('2026-03-04 05:06:07');
+
+    addToCollection()->assertServerError();
+    $this->assertModelExists($wishlistItem);
+    $this->assertDatabaseCount('collection_items', 0);
+
+    $item = owned();
+    addToCollection()->assertServerError();
+    $this->assertModelExists($wishlistItem);
+    expect($item->refresh()->wishlisted_at)->toBeNull();
+});
+
+it('asks Discogs for a new album before the transaction starts', function (): void {
+    $levelOutside = DB::transactionLevel();
+    $levelDuringCall = null;
+    $this->mock(DiscogsClient::class)
+        ->shouldReceive('getRelease')
+        ->once()
+        ->andReturnUsing(function () use (&$levelDuringCall): array {
+            $levelDuringCall = DB::transactionLevel();
+
+            return ['id' => 249504, 'title' => 'London Calling', 'artists' => [['name' => 'The Clash']]];
+        });
+
+    addToCollection(249504)->assertCreated();
+
+    expect($levelDuringCall)->toBe($levelOutside);
 });
