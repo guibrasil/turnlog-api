@@ -137,6 +137,27 @@ it('keeps a collection item that an earlier move created', function (): void {
     $this->assertDatabaseHas('collection_items', ['id' => $itemId]);
 });
 
+it('keeps a collection item that another device added before the move', function (): void {
+    $wishlistItemId = wishedOn('2026-03-04 05:06:07')->id;
+    $itemId = addToCollection()->assertCreated()->json('data.id');
+
+    gotIt($wishlistItemId)->assertOk()->assertJsonPath('data.id', $itemId);
+    undo($itemId)->assertCreated()->assertJsonPath('data.added_at', '2026-03-04T05:06:07Z');
+
+    $this->assertDatabaseHas('collection_items', ['id' => $itemId]);
+});
+
+it('keeps a moved collection item once the album is added again from the wishlist', function (): void {
+    $itemId = gotIt(wishedOn('2026-03-04 05:06:07')->id)->assertCreated()->json('data.id');
+    $wishlistItemId = wishedOn('2026-05-06 07:08:09')->id;
+    addToCollection()->assertOk()->assertJsonPath('data.id', $itemId);
+
+    gotIt($wishlistItemId)->assertOk();
+    undo($itemId)->assertCreated()->assertJsonPath('data.added_at', '2026-05-06T07:08:09Z');
+
+    $this->assertDatabaseHas('collection_items', ['id' => $itemId]);
+});
+
 it('returns the same wishlist item when an undo that kept the collection item is repeated', function (): void {
     $item = owned();
     gotIt(wishedOn('2026-03-04 05:06:07')->id);

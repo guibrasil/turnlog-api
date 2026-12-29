@@ -48,7 +48,7 @@ class LibraryMoveService
 
             $this->ensureSameAlbum('wishlist_item_id', $wishlistItem->release_id, $releaseId);
 
-            return $this->collections->takeFromWishlist($collection, $wishlistItem);
+            return $this->collections->takeFromWishlist($collection, $wishlistItem, isMove: true);
         });
     }
 
