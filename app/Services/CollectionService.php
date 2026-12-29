@@ -62,13 +62,17 @@ class CollectionService
     }
 
     /**
-     * Remembers the wishlist date, so that an undo can restore it. Call this in a
-     * transaction that has locked the wishlist item.
+     * Remembers the wishlist date, so that an undo can restore it, and whether this
+     * move created the collection item, so that an undo knows if it can delete it.
+     * Call this in a transaction that has locked the wishlist item.
      */
     public function takeFromWishlist(Collection $collection, WishlistItem $wishlistItem): CollectionItem
     {
         $item = $collection->items()->createOrFirst(['release_id' => $wishlistItem->release_id]);
-        $item->update(['wishlisted_at' => $wishlistItem->created_at]);
+        $item->update([
+            'wishlisted_at' => $wishlistItem->created_at,
+            'created_by_move' => $item->wasRecentlyCreated,
+        ]);
         $wishlistItem->delete();
 
         return $item;
