@@ -1071,7 +1071,7 @@
                             "host": ["{{base_url}}"],
                             "path": ["wishlist", "items"]
                         },
-                        "description": "Moves an album back to the wishlist with its original date. `discogs_id` is optional, but with it a repeated request returns 200 with the same item instead of 404. `wishlist_item_id` is saved from the response."
+                        "description": "Moves an album back to the wishlist with its original date. A collection item that was there before Got It stays in the collection; one that Got It created is removed. `discogs_id` is optional, but with it a repeated request returns 200 with the same item instead of 404. `wishlist_item_id` is saved from the response."
                     }
                 },
                 {
