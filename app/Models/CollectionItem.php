@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['collection_id', 'release_id', 'wishlisted_at'])]
+#[Fillable(['collection_id', 'release_id', 'wishlisted_at', 'created_by_move'])]
 class CollectionItem extends Model
 {
     /** @use HasFactory<CollectionItemFactory> */
@@ -31,6 +31,7 @@ class CollectionItem extends Model
     {
         return [
             'wishlisted_at' => 'datetime',
+            'created_by_move' => 'boolean',
         ];
     }
 }

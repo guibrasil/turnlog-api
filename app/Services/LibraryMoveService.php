@@ -48,12 +48,12 @@ class LibraryMoveService
 
             $this->ensureSameAlbum('wishlist_item_id', $wishlistItem->release_id, $releaseId);
 
-            return $this->collections->takeFromWishlist($collection, $wishlistItem);
+            return $this->collections->takeFromWishlist($collection, $wishlistItem, isMove: true);
         });
     }
 
     /**
-     * Undoes toCollection().
+     * Undoes toCollection(). A collection item that was there before the move stays.
      *
      * @throws ModelNotFoundException
      * @throws ValidationException
@@ -86,7 +86,10 @@ class LibraryMoveService
                 ['release_id' => $collectionItem->release_id],
                 ['created_at' => $collectionItem->wishlisted_at ?? now()],
             );
-            $collectionItem->delete();
+
+            if ($collectionItem->created_by_move) {
+                $collectionItem->delete();
+            }
 
             return $item;
         });
