@@ -40,6 +40,21 @@ class LibraryQuery
         return $query->paginate(perPage: self::PER_PAGE, page: $page);
     }
 
+    /**
+     * The ids of all the items, in order, for reading a long list in parts.
+     *
+     * @return list<int>
+     */
+    public function ids(HasMany $items, LibrarySort $sort): array
+    {
+        $table = $items->getRelated()->getTable();
+        $query = $items->getQuery()->join('releases', 'releases.id', '=', "{$table}.release_id");
+
+        $this->sort($query, $table, $sort, $sort->defaultOrder()->value);
+
+        return $query->pluck("{$table}.id")->all();
+    }
+
     /** Every word must be in the artist or in the title, in any order. */
     private function search(Builder $query, string $search): void
     {

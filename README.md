@@ -20,6 +20,7 @@ The API stores each account's collection and wishlist, signs people in and makes
 - **Sign-in without passwords:** a 6-digit email code, Apple or Google
 - **Vinyl search:** by words or barcode, with the caller's own records marked in the results
 - **Collection and wishlist:** sorting, search, pages and moves between the two lists
+- **Export:** the whole collection as a CSV file, protected against spreadsheet formulas
 - **Stats:** totals, decades and genres, ready to show
 - **Account deletion:** removes the account and its personal data, and revokes Sign in with Apple
 - **One error format:** stable codes that an app can translate
@@ -105,6 +106,7 @@ Every path starts with `/api/v1`. Send `Accept: application/json` and, where a t
 | GET | `/releases/barcode/{barcode}` | Finds releases by barcode | Yes |
 | GET | `/releases/{discogsId}` | Album details and tracklist by side | Yes |
 | GET | `/collection` | The collection | Yes |
+| GET | `/collection/export` | The whole collection as a CSV file | Yes |
 | POST | `/collection/items` | Adds a release, or moves it from the wishlist | Yes |
 | DELETE | `/collection/items/{item}` | Removes a record | Yes |
 | GET | `/wishlist` | The wishlist | Yes |
@@ -112,6 +114,8 @@ Every path starts with `/api/v1`. Send `Accept: application/json` and, where a t
 | DELETE | `/wishlist/items/{item}` | Removes a record | Yes |
 
 `/collection` and `/wishlist` accept `sort` (`added_at`, `artist`, `title` or `year`), `order` (`asc` or `desc`), `q` and `page`, with 50 records a page.
+
+`/collection/export` accepts `time_zone`, such as `America/Sao_Paulo`, for the dates in the file. The default is UTC.
 
 The [Postman collection](postman/TurnLog.postman_collection.json) has these requests ready to run. Use it with the [local environment](postman/TurnLog-Local.postman_environment.json).
 
@@ -172,6 +176,7 @@ Every error has the same shape. Use `code` in an app, because a published code n
 | Requests | Limit |
 |---|---|
 | With a token | 60 a minute for each account |
+| Exporting the collection | 5 a minute for each account |
 | Signing in | 10 a minute for each IP address |
 | Asking for an email code | One every 30 seconds, 5 an hour and 10 a day for each email address |
 
