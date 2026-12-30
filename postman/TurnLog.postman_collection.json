@@ -854,6 +854,95 @@
                     ]
                 },
                 {
+                    "name": "Export Collection",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Is a CSV file', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));",
+                                    "pm.test('Has a dated name', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.match(/turnlog-collection-\\d{4}-\\d{2}-\\d{2}\\.csv/));",
+                                    "pm.test('Starts with the headers', () => pm.expect(pm.response.text().replace('\\uFEFF', '')).to.match(/^Artist,Title,Year,/));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/collection/export",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "collection",
+                                "export"
+                            ],
+                            "query": [
+                                {
+                                    "key": "time_zone",
+                                    "value": "America/Sao_Paulo",
+                                    "description": "The collector's time zone, for the dates. The default is UTC",
+                                    "disabled": true
+                                }
+                            ]
+                        },
+                        "description": "Downloads the whole collection as a CSV file, sorted by artist and title. The wishlist is not in it.\n\nThe file is UTF-8 with a byte order mark. A missing detail is an empty cell, and genres and styles are separated with ` | `. Text that a spreadsheet would run as a formula starts with an apostrophe.\n\nErrors are JSON, like everywhere else. Each account can export 5 times a minute."
+                    },
+                    "response": [
+                        {
+                            "name": "One record",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/collection/export?time_zone=America/Sao_Paulo",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "collection",
+                                        "export"
+                                    ],
+                                    "query": [
+                                        {
+                                            "key": "time_zone",
+                                            "value": "America/Sao_Paulo"
+                                        }
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "plain",
+                            "header": [
+                                {
+                                    "key": "Content-Type",
+                                    "value": "text/csv; charset=UTF-8"
+                                },
+                                {
+                                    "key": "Content-Disposition",
+                                    "value": "attachment; filename=turnlog-collection-2026-12-27.csv"
+                                }
+                            ],
+                            "body": "\ufeffArtist,Title,Year,Label,\"Catalog number\",Country,Format,Genres,Styles,\"Date added\",\"Discogs ID\"\r\n\"The Clash\",\"London Calling\",1979,CBS,\"CLASH 3\",UK,\"Vinyl, LP, Album\",Rock,Punk,2026-12-27,249504\r\n"
+                        }
+                    ]
+                },
+                {
                     "name": "Add to Collection",
                     "event": [
                         {
