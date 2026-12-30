@@ -8,6 +8,7 @@ use App\Enums\LibrarySort;
 use App\Models\CollectionItem;
 use App\Models\User;
 use App\Support\CsvText;
+use DateTimeZone;
 use Illuminate\Support\Collection;
 use RuntimeException;
 
@@ -47,7 +48,8 @@ class CollectionExportService
         private readonly LibraryQuery $library,
     ) {}
 
-    public function export(User $user): CollectionExport
+    /** Dates are those of the collector's time zone. */
+    public function export(User $user, DateTimeZone $timeZone): CollectionExport
     {
         $file = fopen('php://temp/maxmemory:'.self::MAX_BYTES_IN_MEMORY, 'w+')
             ?: throw new RuntimeException('Could not open a temporary file for an export.');
@@ -59,12 +61,12 @@ class CollectionExportService
 
         foreach (array_chunk($itemIds, self::RECORDS_AT_A_TIME) as $ids) {
             foreach ($this->read($ids) as $item) {
-                $this->write($file, $this->row($item));
+                $this->write($file, $this->row($item, $timeZone));
             }
         }
 
         return new CollectionExport(
-            filename: 'turnlog-collection-'.now()->toDateString().'.csv',
+            filename: 'turnlog-collection-'.now($timeZone)->toDateString().'.csv',
             size: ftell($file),
             contents: $file,
         );
@@ -88,7 +90,7 @@ class CollectionExportService
     }
 
     /** @return list<string|int|null> */
-    private function row(CollectionItem $item): array
+    private function row(CollectionItem $item, DateTimeZone $timeZone): array
     {
         $release = $item->release;
 
@@ -102,7 +104,7 @@ class CollectionExportService
             CsvText::clean((string) $release->format),
             $this->list($release->genres),
             $this->list($release->styles),
-            $item->created_at->toDateString(),
+            $item->created_at->setTimezone($timeZone)->toDateString(),
             $release->discogs_id,
         ];
     }

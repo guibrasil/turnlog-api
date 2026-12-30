@@ -226,3 +226,53 @@ it('requires a session', function (): void {
         ->assertUnauthorized()
         ->assertJsonPath('error.code', 'unauthenticated');
 });
+
+describe('time zone', function (): void {
+    beforeEach(function (): void {
+        // 23:30 on the 27th in São Paulo.
+        $this->travelTo('2026-12-28 02:30:00');
+        own_record($this->user);
+    });
+
+    it('uses the date where the collector is', function (string $timeZone, string $date): void {
+        $response = $this->getJson(EXPORT_URL.'?'.http_build_query(['time_zone' => $timeZone]))
+            ->assertDownload("turnlog-collection-{$date}.csv");
+
+        expect(exported_records($response)[0]['Date added'])->toBe($date);
+    })->with([
+        'behind UTC' => ['America/Sao_Paulo', '2026-12-27'],
+        'ahead of UTC' => ['Asia/Tokyo', '2026-12-28'],
+        'an older name' => ['America/Buenos_Aires', '2026-12-27'],
+        'GMT' => ['GMT', '2026-12-28'],
+    ]);
+
+    it('uses UTC without a time zone', function (): void {
+        $response = $this->getJson(EXPORT_URL)->assertDownload('turnlog-collection-2026-12-28.csv');
+
+        expect(exported_records($response)[0]['Date added'])->toBe('2026-12-28');
+    });
+
+    it('refuses an unknown time zone', function (string $query): void {
+        $this->getJson(EXPORT_URL.'?'.$query)
+            ->assertUnprocessable()
+            ->assertJsonPath('error.code', 'validation_failed')
+            ->assertJsonValidationErrors(['time_zone'], 'error.fields');
+    })->with(['time_zone=Mars/Olympus', 'time_zone=GMT-0300', 'time_zone[]=UTC', 'time_zone=']);
+});
+
+it('limits how often a collector can export', function (): void {
+    foreach (range(1, 5) as $ignored) {
+        $this->getJson(EXPORT_URL)->assertOk();
+    }
+
+    $this->getJson(EXPORT_URL)
+        ->assertTooManyRequests()
+        ->assertHeader('Retry-After', '60')
+        ->assertJsonPath('error.code', 'too_many_requests');
+
+    $this->getJson('/api/v1/collection')->assertOk();
+    $this->actingAs(User::factory()->create())->getJson(EXPORT_URL)->assertOk();
+
+    $this->travel(61)->seconds();
+    $this->actingAs($this->user)->getJson(EXPORT_URL)->assertOk();
+});

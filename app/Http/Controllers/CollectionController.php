@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\AddToCollectionRequest;
+use App\Http\Requests\ExportCollectionRequest;
 use App\Http\Requests\ListLibraryRequest;
 use App\Http\Resources\LibraryItemResource;
 use App\Http\Resources\LibraryPageResource;
@@ -40,12 +41,12 @@ class CollectionController extends Controller
         return new LibraryPageResource($page, $request->sort());
     }
 
-    public function export(Request $request, CollectionExportService $exportService): StreamedResponse
+    public function export(ExportCollectionRequest $request, CollectionExportService $exportService): StreamedResponse
     {
         /** @var User $user */
         $user = $request->user();
 
-        $export = $exportService->export($user);
+        $export = $exportService->export($user, $request->timeZone());
 
         return response()->streamDownload($export->send(...), $export->filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',

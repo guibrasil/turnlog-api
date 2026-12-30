@@ -44,7 +44,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
 
     Route::prefix('collection')->group(function (): void {
         Route::get('/', [CollectionController::class, 'index']);
-        Route::get('export', [CollectionController::class, 'export']);
+        Route::get('export', [CollectionController::class, 'export'])
+            ->middleware('throttle:collection-export');
         Route::post('items', [CollectionController::class, 'store']);
         Route::delete('items/{item}', [CollectionController::class, 'destroy']);
     });
