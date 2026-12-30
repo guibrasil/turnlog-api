@@ -242,7 +242,8 @@ describe('time zone', function (): void {
     })->with([
         'behind UTC' => ['America/Sao_Paulo', '2026-12-27'],
         'ahead of UTC' => ['Asia/Tokyo', '2026-12-28'],
-        'an older name' => ['America/Buenos_Aires', '2026-12-27'],
+        'an older name' => ['America/Shiprock', '2026-12-27'],
+        'another older name' => ['Asia/Calcutta', '2026-12-28'],
         'GMT' => ['GMT', '2026-12-28'],
     ]);
 
