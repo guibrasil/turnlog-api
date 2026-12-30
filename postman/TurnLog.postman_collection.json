@@ -2,7 +2,7 @@
     "info": {
         "_postman_id": "turnlog-api",
         "name": "TurnLog API",
-        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Set `email` to your address and send Request Email Code\n2. Set `email_code` to the code in the email and send Verify Email Code — token is captured automatically\n3. Search releases or scan a barcode — `discogs_id` is captured from the first result\n4. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n5. Use \"Got it\" and Undo to move the album between the lists\n6. Remove items as needed\n\n**Variables managed automatically:**\n- `token` — set on Verify Email Code\n- `discogs_id` — set on Search and Barcode Lookup (first result)\n- `item_id` — set on Add to Collection and Got It\n- `wishlist_item_id` — set on Add to Wishlist and Undo Got It\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found`, also for another collector's records |\n| 422 | `validation_failed` |\n| 422 | `code_invalid`, `code_expired`, `code_attempts_exceeded`, when a sign-in code is refused |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable`, also when the reply can't be read. Has a `Retry-After` header when Discogs is limiting requests |\n| Other 5xx | `server_error` |",
+        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Set `email` to your address and send Request Email Code\n2. Set `email_code` to the code in the email and send Verify Email Code — token is captured automatically\n3. Search releases or scan a barcode — `discogs_id` is captured from the first result\n4. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n5. Use \"Got it\" and Undo to move the album between the lists\n6. Remove items as needed\n\n**Variables managed automatically:**\n- `token` — set on Verify Email Code\n- `discogs_id` — set on Search and Barcode Lookup (first result)\n- `item_id` — set on Add to Collection and Got It\n- `wishlist_item_id` — set on Add to Wishlist and Undo Got It\n- `picture_url` — set on Save My Picture\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found`, also for another collector's records |\n| 422 | `validation_failed` |\n| 422 | `code_invalid`, `code_expired`, `code_attempts_exceeded`, when a sign-in code is refused |\n| 422 | `image_not_supported`, when a picture is not a JPEG or PNG |\n| 413 | `file_too_large` |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable`, also when the reply can't be read. Has a `Retry-After` header when Discogs is limiting requests |\n| Other 5xx | `server_error` |",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "auth": {
@@ -389,7 +389,7 @@
                             "host": ["{{base_url}}"],
                             "path": ["profile"]
                         },
-                        "description": "Returns the user of the session, plus `collection_count` and `wishlist_count`."
+                        "description": "Returns the user of the session, plus `collection_count` and `wishlist_count`. `picture_url` is null without a picture."
                     }
                 },
                 {
@@ -482,6 +482,207 @@
                             "body": "{\n    \"data\": {\n        \"collection_count\": 4,\n        \"wishlist_count\": 2,\n        \"decades\": [\n            { \"decade\": 1950, \"count\": 1 },\n            { \"decade\": 1970, \"count\": 3 }\n        ],\n        \"genres\": [\n            { \"name\": \"Rock\", \"count\": 3 },\n            { \"name\": \"Jazz\", \"count\": 2 },\n            { \"name\": \"Electronic\", \"count\": 1 }\n        ]\n    }\n}"
                         }
                     ]
+                },
+                {
+                    "name": "Save My Picture",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const json = pm.response.json();",
+                                    "pm.test('Has the picture\\'s address', () => pm.expect(json.data.picture_url).to.match(/\\/profile\\/picture\\/[0-9A-Za-z]{40}$/));",
+                                    "pm.collectionVariables.set('picture_url', json.data.picture_url);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "image/jpeg"
+                            }
+                        ],
+                        "body": {
+                            "mode": "file",
+                            "file": {
+                                "src": ""
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/profile/picture",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "profile",
+                                "picture"
+                            ]
+                        },
+                        "description": "Saves the collector's picture, replaces the old one, and returns the same fields as My Profile. Choose a file in Body > binary first.\n\nThe body is the picture itself, not a form, sent as `image/jpeg` or `image/png`. It can be a JPEG or PNG of at most 5 MB and 16,777,216 pixels, such as 4096 x 4096. HEIC is refused.\n\nThe API keeps only a new copy: the middle of the picture, as a square JPEG of at most 1024 pixels, upright and without the place or camera details. Each picture gets a new address.\n\nEach account can do this 5 times a minute and 30 times a day, refused pictures included."
+                    },
+                    "response": [
+                        {
+                            "name": "Not a JPEG or PNG",
+                            "originalRequest": {
+                                "method": "PUT",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "image/jpeg"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "file",
+                                    "file": {
+                                        "src": ""
+                                    }
+                                },
+                                "url": {
+                                    "raw": "{{base_url}}/profile/picture",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "profile",
+                                        "picture"
+                                    ]
+                                }
+                            },
+                            "status": "Unprocessable Content",
+                            "code": 422,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                {
+                                    "key": "Content-Type",
+                                    "value": "application/json"
+                                }
+                            ],
+                            "body": "{\n    \"error\": {\n        \"code\": \"image_not_supported\",\n        \"message\": \"This picture could not be read. Please use a JPEG or PNG.\",\n        \"fields\": {}\n    }\n}"
+                        },
+                        {
+                            "name": "Too large",
+                            "originalRequest": {
+                                "method": "PUT",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "image/jpeg"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "file",
+                                    "file": {
+                                        "src": ""
+                                    }
+                                },
+                                "url": {
+                                    "raw": "{{base_url}}/profile/picture",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "profile",
+                                        "picture"
+                                    ]
+                                }
+                            },
+                            "status": "Content Too Large",
+                            "code": 413,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                {
+                                    "key": "Content-Type",
+                                    "value": "application/json"
+                                }
+                            ],
+                            "body": "{\n    \"error\": {\n        \"code\": \"file_too_large\",\n        \"message\": \"This file is too large.\",\n        \"fields\": {}\n    }\n}"
+                        }
+                    ]
+                },
+                {
+                    "name": "My Picture",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Is a JPEG', () => pm.expect(pm.response.headers.get('Content-Type')).to.eql('image/jpeg'));",
+                                    "pm.test('Is not kept', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{picture_url}}",
+                            "host": [
+                                "{{picture_url}}"
+                            ]
+                        },
+                        "description": "Returns the picture, from the `picture_url` of the profile. It opens only with its owner's token. Another collector's picture, an old address and a removed picture all return 404."
+                    }
+                },
+                {
+                    "name": "Remove My Picture",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Has no picture', () => pm.expect(pm.response.json().data.picture_url).to.be.null);",
+                                    "pm.collectionVariables.unset('picture_url');"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/profile/picture",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "profile",
+                                "picture"
+                            ]
+                        },
+                        "description": "Deletes the collector's picture and returns the same fields as My Profile. Returns the same when there is none."
+                    }
                 }
             ]
         },

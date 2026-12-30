@@ -12,6 +12,7 @@ use App\Exceptions\Identity\IdentityException;
 use App\Exceptions\Identity\IdentityProviderUnavailableException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -34,7 +35,11 @@ final class ApiErrorRenderer
         return match (true) {
             $e instanceof ValidationException => $this->respond(ErrorCode::ValidationFailed, fields: $e->errors()),
             $e instanceof AuthenticationException => $this->respond(ErrorCode::Unauthenticated),
-            $e instanceof EmailCodeException, $e instanceof IdentityException => $this->respond($e->errorCode()),
+            $e instanceof EmailCodeException,
+            $e instanceof IdentityException,
+            $e instanceof PictureRefusedException => $this->respond($e->errorCode()),
+            // Larger than PHP itself accepts, so it never reached our own limit.
+            $e instanceof PostTooLargeException => $this->respond(ErrorCode::FileTooLarge),
             $e instanceof IdentityProviderUnavailableException => $this->respond(ErrorCode::SignInUnavailable),
             $e instanceof DiscogsNotFoundException => $this->respond(ErrorCode::NotFound),
             $e instanceof DiscogsRateLimitException => $this->respond(

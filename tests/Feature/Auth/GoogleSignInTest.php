@@ -49,6 +49,7 @@ it('returns the same session as an email code', function (): void {
             'id' => $user->id,
             'name' => 'Alex Doe',
             'email' => 'alex@example.com',
+            'picture_url' => null,
             'email_verified_at' => '2026-12-27T10:00:00Z',
             'providers' => ['email', 'google'],
             'created_at' => '2026-12-27T10:00:00Z',

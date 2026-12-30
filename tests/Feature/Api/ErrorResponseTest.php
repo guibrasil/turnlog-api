@@ -45,6 +45,8 @@ it('publishes a fixed set of codes', function (): void {
         'identity_token_invalid',
         'email_not_verified',
         'sign_in_unavailable',
+        'image_not_supported',
+        'file_too_large',
     ]);
 });
 

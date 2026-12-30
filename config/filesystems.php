@@ -47,6 +47,14 @@ return [
             'report' => false,
         ],
 
+        // Each collector's picture. Only the API opens them, so they have no address of their own.
+        'profile-pictures' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/profile-pictures'),
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

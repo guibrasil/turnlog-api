@@ -6,8 +6,10 @@ use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\ProfilePictureStore;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\TokenSigner;
 
@@ -84,10 +86,13 @@ describe('someone deletes their Apple Account', function (): void {
     it('deletes the account when nothing else can open it', function (string $type): void {
         ($this->collector)('x7k2@privaterelay.appleid.com');
         $other = ($this->collector)('sam@example.com', 'apple-2');
+        $pictures = Storage::disk(ProfilePictureStore::DISK);
+        User::pluck('id')->each(fn (int $id): bool => $pictures->put("{$id}/picture.jpg", 'picture'));
 
         notify(notification(['type' => $type]))->assertOk();
 
         expect(User::sole()->id)->toBe($other->id)
+            ->and($pictures->allFiles())->toBe(["{$other->id}/picture.jpg"])
             ->and($other->tokens()->count())->toBe(2)
             ->and($other->collectionItems()->count())->toBe(1);
         $this->assertDatabaseCount('personal_access_tokens', 2);

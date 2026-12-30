@@ -22,7 +22,8 @@ The API stores each account's collection and wishlist, signs people in and makes
 - **Collection and wishlist:** sorting, search, pages and moves between the two lists
 - **Export:** the whole collection as a CSV file, protected against spreadsheet formulas
 - **Stats:** totals, decades and genres, ready to show
-- **Account deletion:** removes the account and its personal data, and revokes Sign in with Apple
+- **Profile picture:** kept as a small square copy without the photo's place or camera details, and opened only by its owner
+- **Account deletion:** removes the account, its picture and its personal data, and revokes Sign in with Apple
 - **One error format:** stable codes that an app can translate
 
 ## Tech stack
@@ -59,7 +60,7 @@ flowchart LR
 
 ## Getting started
 
-You need PHP 8.3 or later with SQLite, and [Composer](https://getcomposer.org).
+You need PHP 8.3 or later with SQLite, GD and EXIF, and [Composer](https://getcomposer.org).
 
 ```bash
 git clone https://github.com/guibrasil/turnlog-api.git
@@ -101,6 +102,9 @@ Every path starts with `/api/v1`. Send `Accept: application/json` and, where a t
 | GET | `/profile` | The account and its totals | Yes |
 | PATCH | `/profile` | Changes the name | Yes |
 | DELETE | `/profile` | Deletes the account | Yes |
+| PUT | `/profile/picture` | Saves the picture sent as the body, a JPEG or PNG | Yes |
+| GET | `/profile/picture/{version}` | The picture, at the profile's `picture_url` | Yes |
+| DELETE | `/profile/picture` | Removes the picture | Yes |
 | GET | `/profile/stats` | Totals, decades and genres | Yes |
 | GET | `/releases/search?q=` | Searches vinyl releases | Yes |
 | GET | `/releases/barcode/{barcode}` | Finds releases by barcode | Yes |
@@ -166,7 +170,8 @@ Every error has the same shape. Use `code` in an app, because a published code n
 | 401 | `unauthenticated` |
 | 403 | `forbidden` |
 | 404 | `not_found` |
-| 422 | `validation_failed`, `code_invalid`, `code_expired`, `code_attempts_exceeded`, `identity_token_invalid`, `email_not_verified` |
+| 413 | `file_too_large` |
+| 422 | `validation_failed`, `code_invalid`, `code_expired`, `code_attempts_exceeded`, `identity_token_invalid`, `email_not_verified`, `image_not_supported` |
 | 429 | `too_many_requests` |
 | 500 | `server_error` |
 | 502 | `discogs_unavailable`, `sign_in_unavailable` |
@@ -177,6 +182,7 @@ Every error has the same shape. Use `code` in an app, because a published code n
 |---|---|
 | With a token | 60 a minute for each account |
 | Exporting the collection | 5 a minute for each account |
+| Changing the profile picture | 5 a minute and 30 a day for each account, up to 5 MB and 16.8 million pixels |
 | Signing in | 10 a minute for each IP address |
 | Asking for an email code | One every 30 seconds, 5 an hour and 10 a day for each email address |
 
@@ -186,6 +192,7 @@ Every error has the same shape. Use `code` in an app, because a published code n
 - Asking for a code never reveals whether an account exists.
 - Tokens stop working after 180 days without use.
 - Apple refresh tokens are encrypted in the database.
+- A profile picture opens only with its owner's token, and never keeps the original file.
 - Error answers use fixed messages, so they never show internal details.
 
 ## Tests
@@ -203,6 +210,10 @@ Tests use SQLite in memory. CI runs both commands on every pull request.
 ## Deployment
 
 `deploy-qa.sh` updates the QA server and `deploy.sh` the production server, over SSH. Each installs the dependencies, runs the migrations and caches the settings.
+
+Each server's PHP needs the `gd` and `exif` extensions, and a `post_max_size` above 5 MB.
+
+Profile pictures are files in `storage/app/private/profile-pictures`. A deploy never touches them, but `git clean -fdx` or a new clone would delete them, so copy that folder first when moving a server.
 
 Each server also needs an hourly cron job, which tries again to revoke the Apple sign-ins of deleted accounts:
 

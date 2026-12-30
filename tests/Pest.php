@@ -3,12 +3,16 @@
 declare(strict_types=1);
 
 use App\Models\EmailCode;
+use App\Services\ProfilePictureStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    // So that deleting a test's account never deletes a picture of the local copy.
+    ->beforeEach(fn () => Storage::fake(ProfilePictureStore::DISK))
     ->in('Feature');
 
 /** Runs the action with the normal log going to a new file, and returns what was written. */
