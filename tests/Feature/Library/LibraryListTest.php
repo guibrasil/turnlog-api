@@ -222,3 +222,35 @@ it('finds nothing when the text is broken', function (string $list): void {
 
     expect(titlesFound($list, "park\xFFlife"))->toBe([]);
 })->with('lists');
+
+it('keeps the order and the pages in a search', function (string $list): void {
+    foreach (range(1, 60) as $number) {
+        saveToList($list, $this->user, ['artist' => 'The Fall', 'title' => sprintf('Session %02d', $number)]);
+        saveToList($list, $this->user, ['artist' => 'The Cure', 'title' => sprintf('Session %02d', $number)]);
+    }
+
+    $pages = collect([1, 2])->map(
+        fn (int $page): array => $this->getJson("/api/v1/{$list}?sort=title&order=desc&q=session+fall&page={$page}")
+            ->assertOk()
+            ->assertJsonPath('meta', ['page' => $page, 'pages' => 2, 'per_page' => 50, 'total' => 60])
+            ->json('data.*.release'),
+    );
+
+    $releases = $pages->flatten(1);
+    $titles = array_map(fn (int $number): string => sprintf('Session %02d', $number), range(60, 1));
+
+    expect($pages[0])->toHaveCount(50)
+        ->and($releases->pluck('title')->all())->toBe($titles)
+        ->and($releases->pluck('artist')->unique()->all())->toBe(['The Fall']);
+})->with('lists');
+
+it('answers a search with as many words as the limit allows', function (string $list): void {
+    $letters = [...range('a', 'z'), ...range('0', '9'), ...mb_str_split('-.,&()/:;+=?#%')];
+    saveToList($list, $this->user, ['title' => implode('', $letters)]);
+    saveToList($list, $this->user, ['title' => 'Parklife']);
+
+    $search = implode(' ', $letters);
+
+    expect(mb_strlen($search))->toBe(99)
+        ->and(titlesFound($list, $search))->toBe([implode('', $letters)]);
+})->with('lists');
