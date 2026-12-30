@@ -9,11 +9,13 @@ use App\Http\Requests\ListLibraryRequest;
 use App\Http\Resources\LibraryItemResource;
 use App\Http\Resources\LibraryPageResource;
 use App\Models\User;
+use App\Services\CollectionExportService;
 use App\Services\CollectionService;
 use App\Services\LibraryMoveService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CollectionController extends Controller
 {
@@ -36,6 +38,21 @@ class CollectionController extends Controller
         );
 
         return new LibraryPageResource($page, $request->sort());
+    }
+
+    public function export(Request $request, CollectionExportService $exportService): StreamedResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $export = $exportService->export($user);
+
+        return response()->streamDownload($export->send(...), $export->filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Length' => (string) $export->size,
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function store(AddToCollectionRequest $request): JsonResponse
