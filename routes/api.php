@@ -46,6 +46,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
 
     Route::prefix('profile/picture')->group(function (): void {
         Route::put('/', [ProfilePictureController::class, 'update'])->middleware(RefuseLargeFiles::class);
+        Route::delete('/', [ProfilePictureController::class, 'destroy']);
         Route::get('{version}', [ProfilePictureController::class, 'show'])
             ->where('version', '[0-9A-Za-z]{40}')
             ->name('profile.picture');

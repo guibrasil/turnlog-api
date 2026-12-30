@@ -74,6 +74,16 @@ class ProfilePictureStore
         }
     }
 
+    /** @throws ProfilePictureException */
+    public function deleteAll(int $userId): void
+    {
+        try {
+            $this->disk()->deleteDirectory((string) $userId);
+        } catch (Throwable $e) {
+            throw ProfilePictureException::whenDeleting($e);
+        }
+    }
+
     private function path(int $userId, #[SensitiveParameter] string $version): string
     {
         return "{$userId}/{$version}.jpg";

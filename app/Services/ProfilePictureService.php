@@ -55,6 +55,29 @@ class ProfilePictureService
         return $user->forceFill(['picture_version' => $version])->syncOriginal();
     }
 
+    /**
+     * Does nothing without a picture. The files go first, so we never say that a
+     * picture is gone while a file is left.
+     *
+     * @throws ProfilePictureException
+     * @throws AuthenticationException when the account has just been deleted
+     */
+    public function remove(User $user): User
+    {
+        try {
+            DB::transaction(function () use ($user): void {
+                $account = User::lockForUpdate()->find($user->id) ?? throw new AccountDeletedException;
+
+                $this->files->deleteAll($account->id);
+                $account->forceFill(['picture_version' => null])->save();
+            }, self::ATTEMPTS_AFTER_DEADLOCK);
+        } catch (AccountDeletedException) {
+            throw new AuthenticationException;
+        }
+
+        return $user->forceFill(['picture_version' => null])->syncOriginal();
+    }
+
     /** Returns null unless it is the collector's current picture. */
     public function open(User $user, #[SensitiveParameter] string $version): ?string
     {

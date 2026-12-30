@@ -12,12 +12,18 @@ class AccountDeletionService
 {
     private const int ATTEMPTS_AFTER_DEADLOCK = 3;
 
-    public function __construct(private readonly AppleRevocationService $appleRevocations) {}
+    public function __construct(
+        private readonly AppleRevocationService $appleRevocations,
+        private readonly ProfilePictureStore $pictures,
+    ) {}
 
     /**
      * Deletes the account and everything personal, or nothing. The database
      * deletes the lists and linked accounts with the user, and the shared
      * releases stay. Does nothing when another request has just deleted it.
+     *
+     * The picture is a file, which the database can't bring back. It goes last, so
+     * an earlier failure keeps it, and a file that can't be deleted keeps the account.
      *
      * Apple is asked after the answer is sent, so it can't delay or stop a deletion.
      */
@@ -38,6 +44,7 @@ class AccountDeletionService
             $account->tokens()->delete();
             DB::table('password_reset_tokens')->where('email', $account->email)->delete();
 
+            $this->pictures->deleteAll($account->id);
             $account->delete();
 
             return $revocationIds;

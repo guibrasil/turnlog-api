@@ -37,6 +37,14 @@ class ProfilePictureController extends Controller
         return $this->profile($this->pictures->save($user, $request->picture()));
     }
 
+    public function destroy(Request $request): ProfileResource
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $this->profile($this->pictures->remove($user));
+    }
+
     private function profile(User $user): ProfileResource
     {
         return new ProfileResource($user->loadCount(['collectionItems', 'wishlistItems']));

@@ -34,8 +34,15 @@ function stopChangesToUsers(): void
     DB::statement("CREATE TRIGGER stop_changes BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'stopped'); END");
 }
 
+/** As when the server doesn't allow it. Everything else on the disk still works. */
+function stopDeletingPictures(): void
+{
+    $disk = Mockery::mock(pictureDisk());
+    $disk->shouldReceive('deleteDirectory')->andThrow(new RuntimeException('Not allowed.'));
+    Storage::set(ProfilePictureStore::DISK, $disk);
+}
+
 beforeEach(function (): void {
-    Storage::fake(ProfilePictureStore::DISK);
     $this->user = User::factory()->create();
     $this->actingAs($this->user);
 });
@@ -250,6 +257,75 @@ describe('GET /profile/picture/{version}', function (): void {
     });
 });
 
+describe('DELETE /profile/picture', function (): void {
+    it('removes the picture and returns the profile', function (): void {
+        $address = sendPicture(TestPicture::jpeg())->json('data.picture_url');
+        pictureDisk()->put('999/other.jpg', 'someone else');
+
+        $answer = $this->deleteJson(PICTURE_URL)
+            ->assertOk()
+            ->assertJsonPath('data.picture_url', null)
+            ->assertJsonPath('data.wishlist_count', 0);
+
+        $this->getJson('/api/v1/profile')->assertExactJson($answer->json());
+        $this->getJson($address)->assertNotFound();
+        expect(pictureDisk()->allFiles())->toBe(['999/other.jpg']);
+    });
+
+    it('answers the same when there is no picture', function (): void {
+        $this->deleteJson(PICTURE_URL)->assertOk()->assertJsonPath('data.picture_url', null);
+        $this->deleteJson(PICTURE_URL)->assertOk()->assertJsonPath('data.picture_url', null);
+    });
+
+    it('keeps the picture when its file cannot be deleted', function (): void {
+        $address = sendPicture(TestPicture::jpeg())->json('data.picture_url');
+        stopDeletingPictures();
+
+        $this->deleteJson(PICTURE_URL)->assertServerError()->assertJsonPath('error.code', 'server_error');
+
+        $this->getJson('/api/v1/profile')->assertJsonPath('data.picture_url', $address);
+        $this->get($address)->assertOk();
+    });
+
+    it('can be tried again when the database fails', function (): void {
+        $address = sendPicture(TestPicture::jpeg())->json('data.picture_url');
+        stopChangesToUsers();
+        $this->deleteJson(PICTURE_URL)->assertServerError();
+        $this->getJson($address)->assertNotFound();
+        DB::statement('DROP TRIGGER stop_changes');
+
+        $this->deleteJson(PICTURE_URL)->assertOk()->assertJsonPath('data.picture_url', null);
+    });
+
+    it('answers unauthenticated for an account that has just been deleted', function (): void {
+        User::whereKey($this->user->id)->delete();
+
+        $this->deleteJson(PICTURE_URL)->assertUnauthorized();
+    });
+});
+
+describe('deleting the account', function (): void {
+    it('deletes its picture, and no other', function (): void {
+        sendPicture(TestPicture::jpeg())->assertOk();
+        pictureDisk()->put("{$this->user->id}/left.jpg", 'left by a failure');
+        pictureDisk()->put('999/other.jpg', 'someone else');
+
+        $this->deleteJson('/api/v1/profile')->assertNoContent();
+
+        expect(pictureDisk()->allFiles())->toBe(['999/other.jpg'])
+            ->and(User::count())->toBe(0);
+    });
+
+    it('keeps the account when its picture cannot be deleted', function (): void {
+        $address = sendPicture(TestPicture::jpeg())->json('data.picture_url');
+        stopDeletingPictures();
+
+        $this->deleteJson('/api/v1/profile')->assertServerError()->assertJsonPath('error.code', 'server_error');
+
+        $this->getJson('/api/v1/profile')->assertJsonPath('data.picture_url', $address);
+    });
+});
+
 it('has no picture at first', function (): void {
     $this->getJson('/api/v1/profile')->assertJsonPath('data.picture_url', null);
 });
@@ -260,4 +336,5 @@ it('requires authentication', function (): void {
 
     $this->getJson($address)->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated');
     sendPicture(TestPicture::jpeg())->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated');
+    $this->deleteJson(PICTURE_URL)->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated');
 });
