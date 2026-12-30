@@ -249,6 +249,19 @@ describe('GET /profile/picture/{version}', function (): void {
         $this->getJson(PICTURE_URL.'/'.str_repeat('b', 40))->assertNotFound()->assertExactJson($answer->json());
     });
 
+    it('never writes the address to the log when opening fails', function (): void {
+        Str::createRandomStringsUsing(fn (): string => str_repeat('v', 40));
+        $address = sendPicture(TestPicture::jpeg())->json('data.picture_url');
+        $disk = Mockery::mock(pictureDisk());
+        $disk->shouldReceive('get')->andThrow(new RuntimeException("Unable to read {$address}."));
+        Storage::set(ProfilePictureStore::DISK, $disk);
+
+        $log = logWrittenDuring(fn () => $this->getJson($address)->assertServerError());
+
+        expect($log)->toContain('The profile picture could not be opened', 'ProfilePictureController')
+            ->not->toContain('vvvvv');
+    });
+
     it('answers not_found when the file is missing', function (): void {
         $address = sendPicture(TestPicture::jpeg())->json('data.picture_url');
         pictureDisk()->deleteDirectory((string) $this->user->id);

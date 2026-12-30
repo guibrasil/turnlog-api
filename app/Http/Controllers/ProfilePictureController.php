@@ -10,12 +10,13 @@ use App\Models\User;
 use App\Services\ProfilePictureService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use SensitiveParameter;
 
 class ProfilePictureController extends Controller
 {
     public function __construct(private readonly ProfilePictureService $pictures) {}
 
-    public function show(Request $request, string $version): Response
+    public function show(Request $request, #[SensitiveParameter] string $version): Response
     {
         /** @var User $user */
         $user = $request->user();
