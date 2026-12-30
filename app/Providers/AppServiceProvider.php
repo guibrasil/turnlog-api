@@ -53,6 +53,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('collection-export', fn (Request $request): Limit => Limit::perMinute(5)->by($request->user()?->id ?: $request->ip())
         );
 
+        // The longest limit comes first, because Retry-After uses the first one reached.
+        RateLimiter::for('profile-picture', fn (Request $request): array => [
+            Limit::perDay(30)->by("day:{$request->user()->id}"),
+            Limit::perMinute(5)->by("minute:{$request->user()->id}"),
+        ]);
+
         RateLimiter::for('auth', fn (Request $request): Limit => Limit::perMinute(10)->by($request->ip())
         );
 

@@ -326,6 +326,47 @@ describe('deleting the account', function (): void {
     });
 });
 
+describe('the limit', function (): void {
+    it('allows 5 changes a minute, refused ones too', function (): void {
+        foreach (range(1, 4) as $ignored) {
+            sendPicture(TestPicture::jpeg())->assertOk();
+        }
+        sendPicture('This is not a picture.')->assertUnprocessable();
+
+        $refused = sendPicture(TestPicture::jpeg())->assertTooManyRequests()->assertJsonPath('error.code', 'too_many_requests');
+
+        expect((int) $refused->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(60);
+        $this->travel(61)->seconds();
+        sendPicture(TestPicture::jpeg())->assertOk();
+    });
+
+    it('allows 30 changes a day', function (): void {
+        foreach (range(1, 30) as $ignored) {
+            sendPicture('This is not a picture.')->assertUnprocessable();
+            $this->travel(20)->seconds();
+        }
+
+        $refused = sendPicture(TestPicture::jpeg())->assertTooManyRequests();
+
+        expect((int) $refused->headers->get('Retry-After'))->toBeGreaterThan(23 * 60 * 60);
+        $this->travel(1)->day();
+        sendPicture(TestPicture::jpeg())->assertOk();
+    });
+
+    it('is only for changing the picture, and only for that account', function (): void {
+        foreach (range(1, 5) as $ignored) {
+            $address = sendPicture(TestPicture::jpeg())->json('data.picture_url');
+        }
+        sendPicture(TestPicture::jpeg())->assertTooManyRequests();
+
+        $this->get($address)->assertOk();
+        $this->getJson('/api/v1/profile')->assertOk();
+        $this->deleteJson(PICTURE_URL)->assertOk();
+        $this->actingAs(User::factory()->create());
+        sendPicture(TestPicture::jpeg())->assertOk();
+    });
+});
+
 it('has no picture at first', function (): void {
     $this->getJson('/api/v1/profile')->assertJsonPath('data.picture_url', null);
 });

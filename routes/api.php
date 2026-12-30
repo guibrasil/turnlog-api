@@ -45,7 +45,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
     Route::get('profile/stats', [ProfileController::class, 'stats']);
 
     Route::prefix('profile/picture')->group(function (): void {
-        Route::put('/', [ProfilePictureController::class, 'update'])->middleware(RefuseLargeFiles::class);
+        // One at a time, because opening a picture can take a lot of memory.
+        Route::put('/', [ProfilePictureController::class, 'update'])
+            ->middleware([ThrottleOneAtATime::class.':profile-picture', RefuseLargeFiles::class]);
         Route::delete('/', [ProfilePictureController::class, 'destroy']);
         Route::get('{version}', [ProfilePictureController::class, 'show'])
             ->where('version', '[0-9A-Za-z]{40}')
