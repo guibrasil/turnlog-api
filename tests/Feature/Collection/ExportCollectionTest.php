@@ -112,6 +112,30 @@ it('keeps accents, other alphabets and punctuation', function (string $title): v
     expect(exported_records($this->getJson(EXPORT_URL))[0]['Title'])->toBe($title);
 })->with(['Ágætis byrjun', 'アルバム', 'Party 🎉', 'One, Two', 'The "Best" Of', 'Back\\"slash\\', "Rock 'n' Roll"]);
 
+it('never writes text that a spreadsheet would run as a formula', function (): void {
+    own_record($this->user, [
+        'artist' => '=1+1',
+        'title' => '+1',
+        'label' => '-1',
+        'catalog_number' => '@A1',
+        'country' => '=2',
+        'format' => '=3',
+        'genres' => ['=4', 'Rock', '-5'],
+        'styles' => ['+6'],
+    ]);
+
+    expect(exported_records($this->getJson(EXPORT_URL))[0])->toMatchArray([
+        'Artist' => "'=1+1",
+        'Title' => "'+1",
+        'Label' => "'-1",
+        'Catalog number' => "'@A1",
+        'Country' => "'=2",
+        'Format' => "'=3",
+        'Genres' => "'=4 | Rock | '-5",
+        'Styles' => "'+6",
+    ]);
+});
+
 it('leaves the cell empty when a detail is missing', function (?array $list): void {
     own_record($this->user, [
         'year' => null,

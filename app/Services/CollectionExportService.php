@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Enums\LibrarySort;
 use App\Models\CollectionItem;
 use App\Models\User;
+use App\Support\CsvText;
 use Illuminate\Support\Collection;
 use RuntimeException;
 
@@ -92,18 +93,24 @@ class CollectionExportService
         $release = $item->release;
 
         return [
-            $release->artist,
-            $release->title,
+            CsvText::clean((string) $release->artist),
+            CsvText::clean((string) $release->title),
             $release->year,
-            $release->label,
-            $release->catalog_number,
-            $release->country,
-            $release->format,
-            implode(self::LIST_SEPARATOR, $release->genres ?? []),
-            implode(self::LIST_SEPARATOR, $release->styles ?? []),
+            CsvText::clean((string) $release->label),
+            CsvText::clean((string) $release->catalog_number),
+            CsvText::clean((string) $release->country),
+            CsvText::clean((string) $release->format),
+            $this->list($release->genres),
+            $this->list($release->styles),
             $item->created_at->toDateString(),
             $release->discogs_id,
         ];
+    }
+
+    /** @param list<string>|null $values */
+    private function list(?array $values): string
+    {
+        return implode(self::LIST_SEPARATOR, array_map(CsvText::clean(...), $values ?? []));
     }
 
     /**
