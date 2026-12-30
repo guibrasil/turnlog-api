@@ -43,12 +43,21 @@ class LibraryQuery
     private function search(Builder $query, string $search): void
     {
         foreach ($this->words($search) as $word) {
-            $pattern = "%{$word}%";
+            $pattern = $this->pattern($word);
 
             $query->where(fn (Builder $query): Builder => $query
-                ->whereRaw('LOWER(releases.artist) LIKE ?', [$pattern])
-                ->orWhereRaw('LOWER(releases.title) LIKE ?', [$pattern]));
+                ->whereRaw('LOWER(releases.artist) LIKE ? ESCAPE \'!\'', [$pattern])
+                ->orWhereRaw('LOWER(releases.title) LIKE ? ESCAPE \'!\'', [$pattern]));
         }
+    }
+
+    /**
+     * Databases disagree on how to write a backslash in a query, so `!` is the
+     * escape character. Every query with this pattern needs `ESCAPE '!'`.
+     */
+    private function pattern(string $word): string
+    {
+        return '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $word).'%';
     }
 
     /** @return array<int, string> */

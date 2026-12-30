@@ -179,3 +179,20 @@ it('finds nothing when one of the words is missing', function (string $list): vo
 
     expect(titlesFound($list, 'radiohead ok amnesiac'))->toBe([]);
 })->with('lists');
+
+it('treats special characters as ordinary ones', function (string $list, string $search, string $title): void {
+    foreach (['100% Live', '100 Live', 'Snake_Case', 'Snake Case', 'Help!', 'Help', 'AC\DC', 'ACDC'] as $saved) {
+        saveToList($list, $this->user, ['artist' => 'Someone', 'title' => $saved]);
+    }
+
+    expect(titlesFound($list, $search))->toBe([$title]);
+})->with('lists')->with([
+    ['%', '100% Live'],
+    ['live 100%', '100% Live'],
+    ['_', 'Snake_Case'],
+    ['snake_case', 'Snake_Case'],
+    ['!', 'Help!'],
+    ['help!', 'Help!'],
+    ['\\', 'AC\DC'],
+    ['ac\dc', 'AC\DC'],
+]);
