@@ -27,6 +27,14 @@ function saveToList(string $list, User $user, array $release = [], ?string $adde
     return $item;
 }
 
+/** @return array<int, string> */
+function titlesFound(string $list, string $search): array
+{
+    return test()->getJson("/api/v1/{$list}?sort=title&q=".rawurlencode($search))
+        ->assertOk()
+        ->json('data.*.release.title');
+}
+
 dataset('lists', ['collection', 'wishlist']);
 
 it('returns exactly the contract', function (string $list): void {
@@ -150,4 +158,24 @@ it('never shows the records of another collector', function (string $list): void
             ->assertJsonPath('data', [])
             ->assertJsonPath('meta', ['page' => 1, 'pages' => 1, 'per_page' => 50, 'total' => 0]);
     }
+})->with('lists');
+
+it('finds a record by words from the title and the artist', function (string $list, string $search): void {
+    saveToList($list, $this->user, ['artist' => 'Radiohead', 'title' => 'OK Computer']);
+    saveToList($list, $this->user, ['artist' => 'Radiohead', 'title' => 'Kid A']);
+    saveToList($list, $this->user, ['artist' => 'Kraftwerk', 'title' => 'Computer World']);
+
+    expect(titlesFound($list, $search))->toBe(['OK Computer']);
+})->with('lists')->with([
+    'artist first' => 'radiohead ok computer',
+    'any order' => 'computer radiohead ok',
+    'parts of words' => 'comp radioh',
+    'extra spaces' => "  radiohead \t  ok\u{00A0}computer ",
+    'repeated words' => 'ok radiohead OK ok',
+]);
+
+it('finds nothing when one of the words is missing', function (string $list): void {
+    saveToList($list, $this->user, ['artist' => 'Radiohead', 'title' => 'OK Computer']);
+
+    expect(titlesFound($list, 'radiohead ok amnesiac'))->toBe([]);
 })->with('lists');

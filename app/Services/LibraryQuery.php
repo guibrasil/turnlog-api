@@ -39,13 +39,24 @@ class LibraryQuery
         return $query->paginate(perPage: self::PER_PAGE, page: $page);
     }
 
+    /** Every word must be in the artist or in the title, in any order. */
     private function search(Builder $query, string $search): void
     {
-        $pattern = '%'.strtolower($search).'%';
+        foreach ($this->words($search) as $word) {
+            $pattern = "%{$word}%";
 
-        $query->where(fn (Builder $query): Builder => $query
-            ->whereRaw('LOWER(releases.artist) LIKE ?', [$pattern])
-            ->orWhereRaw('LOWER(releases.title) LIKE ?', [$pattern]));
+            $query->where(fn (Builder $query): Builder => $query
+                ->whereRaw('LOWER(releases.artist) LIKE ?', [$pattern])
+                ->orWhereRaw('LOWER(releases.title) LIKE ?', [$pattern]));
+        }
+    }
+
+    /** @return array<int, string> */
+    private function words(string $search): array
+    {
+        $words = preg_split('/\s+/u', mb_strtolower(mb_scrub($search)), flags: PREG_SPLIT_NO_EMPTY);
+
+        return array_unique($words ?: []);
     }
 
     /** Every sort ends with the id, so that a record never moves between pages. */
