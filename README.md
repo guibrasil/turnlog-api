@@ -1,58 +1,216 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+<h1 align="center">Turnlog API</h1>
 
 <p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
+  The backend of Turnlog, an app for logging a vinyl collection, keeping a wishlist and looking up records.
 </p>
 
-## About Laravel
+<p align="center">
+  <a href="https://github.com/guibrasil/turnlog-api/actions/workflows/ci.yml"><img src="https://github.com/guibrasil/turnlog-api/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white" alt="PHP 8.3 or later">
+  <img src="https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white" alt="Laravel 13">
+  <img src="https://img.shields.io/badge/tests-Pest-F28D1A" alt="Tested with Pest">
+</p>
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+The API stores each account's collection and wishlist, signs people in and makes every request to [Discogs](https://www.discogs.com/developers). The Turnlog app for iPhone and iPad uses it.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+**Status:** in development. The app isn't public yet.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Features
 
-## Learning Laravel
+- **Sign-in without passwords:** a 6-digit email code, Apple or Google
+- **Vinyl search:** by words or barcode, with the caller's own records marked in the results
+- **Collection and wishlist:** sorting, search, pages and moves between the two lists
+- **Stats:** totals, decades and genres, ready to show
+- **Account deletion:** removes the account and its personal data, and revokes Sign in with Apple
+- **One error format:** stable codes that an app can translate
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Tech stack
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+| Area | Used |
+|---|---|
+| Language and framework | PHP 8.3, Laravel 13 |
+| Authentication | Laravel Sanctum tokens; `firebase/php-jwt` checks Apple and Google tokens |
+| Database | SQLite for development and tests, MySQL on the servers |
+| Album data | Discogs API, with replies cached for one hour |
+| Tests and style | Pest and Laravel Pint |
+| CI | GitHub Actions, on every pull request and on `main` |
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## Architecture
 
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```mermaid
+flowchart LR
+    R[Route] --> Q["Form Request<br>validates"]
+    Q --> C["Controller<br>delegates"]
+    C --> S["Service<br>does the work"]
+    C --> O["API Resource<br>shapes the answer"]
+    S --> M[(Database)]
+    S --> D["DiscogsClient<br>with a cache"]
+    D --> X[Discogs]
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+| Folder | Holds |
+|---|---|
+| `app/Http` | Controllers, validation and answers. No business logic |
+| `app/Services` | What the API does: lists, search, sign-in, stats, account deletion |
+| `app/Discogs` | Everything about Discogs, behind the `DiscogsClient` interface, so tests can use a fake |
+| `app/Identity` | Checks of Apple and Google sign-ins, also behind interfaces |
+| `app/Exceptions` | The errors, and the one format they're sent in |
+
+## Getting started
+
+You need PHP 8.3 or later with SQLite, and [Composer](https://getcomposer.org).
+
+```bash
+git clone https://github.com/guibrasil/turnlog-api.git
+cd turnlog-api
+composer install
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate
+php artisan serve
+```
+
+The API is now at `http://localhost:8000/api/v1`, and `http://localhost:8000/up` shows whether it's running.
+
+### Settings
+
+Type these into `.env`, which Git ignores. Never commit a key.
+
+| Setting | Needed for |
+|---|---|
+| `DISCOGS_TOKEN` | Search, barcodes and album details. Create a personal token in your Discogs developer settings |
+| `MAIL_*` | Sign-in codes. The defaults send to a mail catcher on your computer, such as [Mailpit](https://mailpit.axllent.org) |
+| `APPLE_*` | Sign in with Apple |
+| `GOOGLE_CLIENT_IDS` | Sign in with Google. Separate several with commas |
+| `APP_REVIEW_EMAIL`, `APP_REVIEW_CODE` | One address with a fixed code, for App Review. Off unless both are set |
+
+## Endpoints
+
+Every path starts with `/api/v1`. Send `Accept: application/json` and, where a token is needed, `Authorization: Bearer <token>`.
+
+| Method | Path | Does | Token |
+|---|---|---|---|
+| POST | `/auth/email-codes` | Emails a sign-in code | |
+| POST | `/auth/email-codes/verify` | Signs in with the code | |
+| POST | `/auth/apple` | Signs in with Apple | |
+| POST | `/auth/google` | Signs in with Google | |
+| POST | `/auth/apple/notifications` | Receives account changes from Apple's servers | |
+| POST | `/auth/logout` | Signs out | Yes |
+| GET | `/profile` | The account and its totals | Yes |
+| PATCH | `/profile` | Changes the name | Yes |
+| DELETE | `/profile` | Deletes the account | Yes |
+| GET | `/profile/stats` | Totals, decades and genres | Yes |
+| GET | `/releases/search?q=` | Searches vinyl releases | Yes |
+| GET | `/releases/barcode/{barcode}` | Finds releases by barcode | Yes |
+| GET | `/releases/{discogsId}` | Album details and tracklist by side | Yes |
+| GET | `/collection` | The collection | Yes |
+| POST | `/collection/items` | Adds a release, or moves it from the wishlist | Yes |
+| DELETE | `/collection/items/{item}` | Removes a record | Yes |
+| GET | `/wishlist` | The wishlist | Yes |
+| POST | `/wishlist/items` | Adds a release, or moves it from the collection | Yes |
+| DELETE | `/wishlist/items/{item}` | Removes a record | Yes |
+
+`/collection` and `/wishlist` accept `sort` (`added_at`, `artist`, `title` or `year`), `order` (`asc` or `desc`), `q` and `page`, with 50 records a page.
+
+The [Postman collection](postman/TurnLog.postman_collection.json) has these requests ready to run. Use it with the [local environment](postman/TurnLog-Local.postman_environment.json).
+
+### Example
+
+```bash
+curl -X POST http://localhost:8000/api/v1/collection/items \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d discogs_id=249504
+```
+
+```json
+{
+  "data": {
+    "id": 1,
+    "added_at": "2026-12-30T12:00:00Z",
+    "section": "",
+    "release": {
+      "id": 249504,
+      "title": "…",
+      "artist": "…",
+      "year": 1987
+    }
+  }
+}
+```
+
+The release is shortened here. It also has the label, catalog number, country, format, genres, styles and cover.
+
+### Errors
+
+Every error has the same shape. Use `code` in an app, because a published code never changes:
+
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "Some of the information is not valid.",
+    "fields": { "discogs_id": ["The discogs id field is required."] }
+  }
+}
+```
+
+| Status | Codes |
+|---|---|
+| 400 | `bad_request` |
+| 401 | `unauthenticated` |
+| 403 | `forbidden` |
+| 404 | `not_found` |
+| 422 | `validation_failed`, `code_invalid`, `code_expired`, `code_attempts_exceeded`, `identity_token_invalid`, `email_not_verified` |
+| 429 | `too_many_requests` |
+| 500 | `server_error` |
+| 502 | `discogs_unavailable`, `sign_in_unavailable` |
+
+### Limits
+
+| Requests | Limit |
+|---|---|
+| With a token | 60 a minute for each account |
+| Signing in | 10 a minute for each IP address |
+| Asking for an email code | One every 30 seconds, 5 an hour and 10 a day for each email address |
+
+## Security
+
+- Email codes last 10 minutes, allow 5 tries and are saved only as a keyed hash.
+- Asking for a code never reveals whether an account exists.
+- Tokens stop working after 180 days without use.
+- Apple refresh tokens are encrypted in the database.
+- Error answers use fixed messages, so they never show internal details.
+
+## Tests
+
+```bash
+php artisan test
+```
+
+```bash
+./vendor/bin/pint --test
+```
+
+Tests use SQLite in memory. CI runs both commands on every pull request.
+
+## Deployment
+
+`deploy-qa.sh` updates the QA server and `deploy.sh` the production server, over SSH. Each installs the dependencies, runs the migrations and caches the settings.
+
+Each server also needs an hourly cron job, which tries again to revoke the Apple sign-ins of deleted accounts:
+
+```bash
+php artisan apple:revoke-pending
+```
 
 ## Contributing
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Branch from `main` and open a pull request with tests. The conventions are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+This repository has no open-source license. All rights reserved.
+
+Album information comes from Discogs. Turnlog isn't affiliated with or endorsed by Discogs.
