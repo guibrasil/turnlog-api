@@ -16,9 +16,18 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            'picture_url' => $this->pictureUrl(),
             'email_verified_at' => $this->email_verified_at?->toIso8601ZuluString(),
             'providers' => $this->providers(),
             'created_at' => $this->created_at->toIso8601ZuluString(),
         ];
+    }
+
+    /** Opens only with the collector's own token. */
+    private function pictureUrl(): ?string
+    {
+        return $this->picture_version === null
+            ? null
+            : route('profile.picture', ['version' => $this->picture_version]);
     }
 }

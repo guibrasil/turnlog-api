@@ -8,8 +8,10 @@ use App\Http\Controllers\Auth\EmailCodeController;
 use App\Http\Controllers\Auth\SocialSignInController;
 use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProfilePictureController;
 use App\Http\Controllers\ReleaseController;
 use App\Http\Controllers\WishlistController;
+use App\Http\Middleware\RefuseLargeFiles;
 use App\Http\Middleware\ThrottleOneAtATime;
 use Illuminate\Support\Facades\Route;
 
@@ -41,6 +43,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
     Route::patch('profile', [ProfileController::class, 'update']);
     Route::delete('profile', [ProfileController::class, 'destroy']);
     Route::get('profile/stats', [ProfileController::class, 'stats']);
+
+    Route::prefix('profile/picture')->group(function (): void {
+        Route::put('/', [ProfilePictureController::class, 'update'])->middleware(RefuseLargeFiles::class);
+        Route::get('{version}', [ProfilePictureController::class, 'show'])
+            ->where('version', '[0-9A-Za-z]{40}')
+            ->name('profile.picture');
+    });
 
     Route::prefix('collection')->group(function (): void {
         Route::get('/', [CollectionController::class, 'index']);

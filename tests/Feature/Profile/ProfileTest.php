@@ -70,6 +70,7 @@ describe('PATCH /profile', function (): void {
                 'id' => $user->id,
                 'name' => 'Alex',
                 'email' => 'alex@example.com',
+                'picture_url' => null,
                 'email_verified_at' => '2026-12-27T10:00:00Z',
                 'providers' => ['email'],
                 'created_at' => '2026-12-27T10:00:00Z',
