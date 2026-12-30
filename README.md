@@ -210,6 +210,14 @@ Each server also needs an hourly cron job, which tries again to revoke the Apple
 php artisan apple:revoke-pending
 ```
 
+And a daily one, just after midnight UTC, which deletes error logs that are 14 days old, because a log can contain an email address:
+
+```bash
+php artisan logs:delete-old
+```
+
+Set `LOG_STACK=daily` in each server's `.env`, so that errors go to one file a day. After changing `.env`, run `php artisan optimize` to cache the settings again.
+
 ## Contributing
 
 Branch from `main` and open a pull request with tests. The conventions are in [CLAUDE.md](CLAUDE.md).
