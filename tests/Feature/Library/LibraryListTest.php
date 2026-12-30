@@ -196,3 +196,29 @@ it('treats special characters as ordinary ones', function (string $list, string 
     ['\\', 'AC\DC'],
     ['ac\dc', 'AC\DC'],
 ]);
+
+it('ignores accents and capitals in a search', function (string $list, string $search): void {
+    saveToList($list, $this->user, ['artist' => 'Björk', 'title' => 'Début']);
+    saveToList($list, $this->user, ['artist' => 'BJÖRK', 'title' => 'DÉBUT LIVE']);
+    saveToList($list, $this->user, ['artist' => 'Blur', 'title' => 'Parklife']);
+
+    expect(titlesFound($list, $search))->toBe(['Début', 'DÉBUT LIVE']);
+})->with('lists')->with(['bjork', 'björk', 'BJÖRK', "bjo\u{0308}rk", 'debut björk', 'DÉBUT']);
+
+it('finds names the way they are typed', function (string $list, string $search, string $title): void {
+    saveToList($list, $this->user, ['artist' => 'The Clash', 'title' => 'Sandinista!']);
+    saveToList($list, $this->user, ['artist' => '坂本龍一', 'title' => '千のナイフ']);
+    saveToList($list, $this->user, ['artist' => 'Oasis', 'title' => "Don't Believe the Truth"]);
+
+    expect(titlesFound($list, $search))->toBe([$title]);
+})->with('lists')->with([
+    'the article of an artist' => ['the clash', 'Sandinista!'],
+    'Japanese' => ['坂本 ナイフ', '千のナイフ'],
+    'curved apostrophe' => ['don’t', "Don't Believe the Truth"],
+]);
+
+it('finds nothing when the text is broken', function (string $list): void {
+    saveToList($list, $this->user, ['title' => 'Parklife']);
+
+    expect(titlesFound($list, "park\xFFlife"))->toBe([]);
+})->with('lists');

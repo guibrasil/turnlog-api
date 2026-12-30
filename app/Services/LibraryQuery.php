@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Enums\LibrarySort;
 use App\Enums\SortOrder;
+use App\Support\SortKey;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -43,12 +44,31 @@ class LibraryQuery
     private function search(Builder $query, string $search): void
     {
         foreach ($this->words($search) as $word) {
-            $pattern = $this->pattern($word);
-
-            $query->where(fn (Builder $query): Builder => $query
-                ->whereRaw('LOWER(releases.artist) LIKE ? ESCAPE \'!\'', [$pattern])
-                ->orWhereRaw('LOWER(releases.title) LIKE ? ESCAPE \'!\'', [$pattern]));
+            $query->where(fn (Builder $query): Builder => $this->matchWord($query, $word));
         }
+    }
+
+    /**
+     * The sort columns have no accents, but they leave out an artist's article
+     * and names without Latin letters, so the original columns count too.
+     */
+    private function matchWord(Builder $query, string $word): Builder
+    {
+        $pattern = $this->pattern($word);
+        $query
+            ->whereRaw("LOWER(releases.artist) LIKE ? ESCAPE '!'", [$pattern])
+            ->orWhereRaw("LOWER(releases.title) LIKE ? ESCAPE '!'", [$pattern]);
+
+        $plainWord = SortKey::forTitle($word);
+
+        if ($plainWord !== '') {
+            $plainPattern = $this->pattern($plainWord);
+            $query
+                ->orWhereRaw("releases.sort_artist LIKE ? ESCAPE '!'", [$plainPattern])
+                ->orWhereRaw("releases.sort_title LIKE ? ESCAPE '!'", [$plainPattern]);
+        }
+
+        return $query;
     }
 
     /**
