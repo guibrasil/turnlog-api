@@ -59,16 +59,28 @@ class LibraryQuery
             ->whereRaw("LOWER(releases.artist) LIKE ? ESCAPE '!'", [$pattern])
             ->orWhereRaw("LOWER(releases.title) LIKE ? ESCAPE '!'", [$pattern]);
 
-        $plainWord = SortKey::forTitle($word);
-
-        if ($plainWord !== '') {
-            $plainPattern = $this->pattern($plainWord);
+        if ($this->hasPlainForm($word)) {
+            $plainPattern = $this->pattern(SortKey::forTitle($word));
             $query
                 ->orWhereRaw("releases.sort_artist LIKE ? ESCAPE '!'", [$plainPattern])
                 ->orWhereRaw("releases.sort_title LIKE ? ESCAPE '!'", [$plainPattern]);
         }
 
         return $query;
+    }
+
+    /**
+     * A sort key drops the characters it can't write in Latin letters, so
+     * searching for what is left of "アルバム1" would find every "1".
+     */
+    private function hasPlainForm(string $word): bool
+    {
+        $withoutAccentMarks = (string) preg_replace('/\p{M}+/u', '', $word);
+
+        return $withoutAccentMarks !== '' && array_all(
+            mb_str_split($withoutAccentMarks),
+            fn (string $character): bool => SortKey::forTitle($character) !== '',
+        );
     }
 
     /**

@@ -254,3 +254,17 @@ it('answers a search with as many words as the limit allows', function (string $
     expect(mb_strlen($search))->toBe(99)
         ->and(titlesFound($list, $search))->toBe([implode('', $letters)]);
 })->with('lists');
+
+it('never searches for only a part of a word', function (string $list, string $search, array $titles): void {
+    foreach (['アルバム1', '第1集', '100 Live', 'Alpha', '{Alpha}', 'Star☆Alpha'] as $title) {
+        saveToList($list, $this->user, ['artist' => 'Someone', 'title' => $title]);
+    }
+
+    expect(titlesFound($list, $search))->toBe($titles);
+})->with('lists')->with([
+    'Japanese and a number' => ['アルバム1', ['アルバム1']],
+    'a number inside Japanese' => ['第1集', ['第1集']],
+    'Japanese and a letter' => ['椎名a', []],
+    'a symbol and letters' => ['☆alpha', ['Star☆Alpha']],
+    'braces' => ['{alpha}', ['{Alpha}']],
+]);
