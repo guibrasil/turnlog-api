@@ -23,6 +23,8 @@ enum ErrorCode: string
     case IdentityTokenInvalid = 'identity_token_invalid';
     case EmailNotVerified = 'email_not_verified';
     case SignInUnavailable = 'sign_in_unavailable';
+    case ImageNotSupported = 'image_not_supported';
+    case FileTooLarge = 'file_too_large';
 
     public static function fromStatus(int $status): self
     {
@@ -49,7 +51,9 @@ enum ErrorCode: string
             self::CodeExpired,
             self::CodeAttemptsExceeded,
             self::IdentityTokenInvalid,
-            self::EmailNotVerified => 422,
+            self::EmailNotVerified,
+            self::ImageNotSupported => 422,
+            self::FileTooLarge => 413,
             self::TooManyRequests => 429,
             self::DiscogsUnavailable,
             self::SignInUnavailable => 502,
@@ -74,6 +78,8 @@ enum ErrorCode: string
             self::IdentityTokenInvalid => 'This sign-in could not be confirmed. Please try again.',
             self::EmailNotVerified => 'The email address of this account is not verified.',
             self::SignInUnavailable => 'This way to sign in is not available right now. Please try again later.',
+            self::ImageNotSupported => 'This picture could not be read. Please use a JPEG or PNG.',
+            self::FileTooLarge => 'This file is too large.',
         };
     }
 }
