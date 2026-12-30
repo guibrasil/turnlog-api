@@ -826,7 +826,7 @@
                             "query": [
                                 { "key": "sort", "value": "artist", "description": "added_at (default), artist, title or year", "disabled": true },
                                 { "key": "order", "value": "asc", "description": "asc or desc. The default is desc for added_at and asc for the others", "disabled": true },
-                                { "key": "q", "value": "clash", "description": "Searches the artist and title", "disabled": true },
+                                { "key": "q", "value": "clash", "description": "Finds records with every word in the artist or the title, in any order. Ignores capitals and accents. Up to 100 characters", "disabled": true },
                                 { "key": "page", "value": "1", "disabled": true }
                             ]
                         },
@@ -977,7 +977,7 @@
                             "query": [
                                 { "key": "sort", "value": "artist", "description": "added_at (default), artist, title or year", "disabled": true },
                                 { "key": "order", "value": "asc", "description": "asc or desc. The default is desc for added_at and asc for the others", "disabled": true },
-                                { "key": "q", "value": "clash", "description": "Searches the artist and title", "disabled": true },
+                                { "key": "q", "value": "clash", "description": "Finds records with every word in the artist or the title, in any order. Ignores capitals and accents. Up to 100 characters", "disabled": true },
                                 { "key": "page", "value": "1", "disabled": true }
                             ]
                         },

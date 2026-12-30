@@ -27,6 +27,14 @@ function saveToList(string $list, User $user, array $release = [], ?string $adde
     return $item;
 }
 
+/** @return array<int, string> */
+function titlesFound(string $list, string $search): array
+{
+    return test()->getJson("/api/v1/{$list}?sort=title&q=".rawurlencode($search))
+        ->assertOk()
+        ->json('data.*.release.title');
+}
+
 dataset('lists', ['collection', 'wishlist']);
 
 it('returns exactly the contract', function (string $list): void {
@@ -151,3 +159,112 @@ it('never shows the records of another collector', function (string $list): void
             ->assertJsonPath('meta', ['page' => 1, 'pages' => 1, 'per_page' => 50, 'total' => 0]);
     }
 })->with('lists');
+
+it('finds a record by words from the title and the artist', function (string $list, string $search): void {
+    saveToList($list, $this->user, ['artist' => 'Radiohead', 'title' => 'OK Computer']);
+    saveToList($list, $this->user, ['artist' => 'Radiohead', 'title' => 'Kid A']);
+    saveToList($list, $this->user, ['artist' => 'Kraftwerk', 'title' => 'Computer World']);
+
+    expect(titlesFound($list, $search))->toBe(['OK Computer']);
+})->with('lists')->with([
+    'artist first' => 'radiohead ok computer',
+    'any order' => 'computer radiohead ok',
+    'parts of words' => 'comp radioh',
+    'extra spaces' => "  radiohead \t  ok\u{00A0}computer ",
+    'repeated words' => 'ok radiohead OK ok',
+]);
+
+it('finds nothing when one of the words is missing', function (string $list): void {
+    saveToList($list, $this->user, ['artist' => 'Radiohead', 'title' => 'OK Computer']);
+
+    expect(titlesFound($list, 'radiohead ok amnesiac'))->toBe([]);
+})->with('lists');
+
+it('treats special characters as ordinary ones', function (string $list, string $search, string $title): void {
+    foreach (['100% Live', '100 Live', 'Snake_Case', 'Snake Case', 'Help!', 'Help', 'AC\DC', 'ACDC'] as $saved) {
+        saveToList($list, $this->user, ['artist' => 'Someone', 'title' => $saved]);
+    }
+
+    expect(titlesFound($list, $search))->toBe([$title]);
+})->with('lists')->with([
+    ['%', '100% Live'],
+    ['live 100%', '100% Live'],
+    ['_', 'Snake_Case'],
+    ['snake_case', 'Snake_Case'],
+    ['!', 'Help!'],
+    ['help!', 'Help!'],
+    ['\\', 'AC\DC'],
+    ['ac\dc', 'AC\DC'],
+]);
+
+it('ignores accents and capitals in a search', function (string $list, string $search): void {
+    saveToList($list, $this->user, ['artist' => 'Björk', 'title' => 'Début']);
+    saveToList($list, $this->user, ['artist' => 'BJÖRK', 'title' => 'DÉBUT LIVE']);
+    saveToList($list, $this->user, ['artist' => 'Blur', 'title' => 'Parklife']);
+
+    expect(titlesFound($list, $search))->toBe(['Début', 'DÉBUT LIVE']);
+})->with('lists')->with(['bjork', 'björk', 'BJÖRK', "bjo\u{0308}rk", 'debut björk', 'DÉBUT']);
+
+it('finds names the way they are typed', function (string $list, string $search, string $title): void {
+    saveToList($list, $this->user, ['artist' => 'The Clash', 'title' => 'Sandinista!']);
+    saveToList($list, $this->user, ['artist' => '坂本龍一', 'title' => '千のナイフ']);
+    saveToList($list, $this->user, ['artist' => 'Oasis', 'title' => "Don't Believe the Truth"]);
+
+    expect(titlesFound($list, $search))->toBe([$title]);
+})->with('lists')->with([
+    'the article of an artist' => ['the clash', 'Sandinista!'],
+    'Japanese' => ['坂本 ナイフ', '千のナイフ'],
+    'curved apostrophe' => ['don’t', "Don't Believe the Truth"],
+]);
+
+it('finds nothing when the text is broken', function (string $list): void {
+    saveToList($list, $this->user, ['title' => 'Parklife']);
+
+    expect(titlesFound($list, "park\xFFlife"))->toBe([]);
+})->with('lists');
+
+it('keeps the order and the pages in a search', function (string $list): void {
+    foreach (range(1, 60) as $number) {
+        saveToList($list, $this->user, ['artist' => 'The Fall', 'title' => sprintf('Session %02d', $number)]);
+        saveToList($list, $this->user, ['artist' => 'The Cure', 'title' => sprintf('Session %02d', $number)]);
+    }
+
+    $pages = collect([1, 2])->map(
+        fn (int $page): array => $this->getJson("/api/v1/{$list}?sort=title&order=desc&q=session+fall&page={$page}")
+            ->assertOk()
+            ->assertJsonPath('meta', ['page' => $page, 'pages' => 2, 'per_page' => 50, 'total' => 60])
+            ->json('data.*.release'),
+    );
+
+    $releases = $pages->flatten(1);
+    $titles = array_map(fn (int $number): string => sprintf('Session %02d', $number), range(60, 1));
+
+    expect($pages[0])->toHaveCount(50)
+        ->and($releases->pluck('title')->all())->toBe($titles)
+        ->and($releases->pluck('artist')->unique()->all())->toBe(['The Fall']);
+})->with('lists');
+
+it('answers a search with as many words as the limit allows', function (string $list): void {
+    $letters = [...range('a', 'z'), ...range('0', '9'), ...mb_str_split('-.,&()/:;+=?#%')];
+    saveToList($list, $this->user, ['title' => implode('', $letters)]);
+    saveToList($list, $this->user, ['title' => 'Parklife']);
+
+    $search = implode(' ', $letters);
+
+    expect(mb_strlen($search))->toBe(99)
+        ->and(titlesFound($list, $search))->toBe([implode('', $letters)]);
+})->with('lists');
+
+it('never searches for only a part of a word', function (string $list, string $search, array $titles): void {
+    foreach (['アルバム1', '第1集', '100 Live', 'Alpha', '{Alpha}', 'Star☆Alpha'] as $title) {
+        saveToList($list, $this->user, ['artist' => 'Someone', 'title' => $title]);
+    }
+
+    expect(titlesFound($list, $search))->toBe($titles);
+})->with('lists')->with([
+    'Japanese and a number' => ['アルバム1', ['アルバム1']],
+    'a number inside Japanese' => ['第1集', ['第1集']],
+    'Japanese and a letter' => ['椎名a', []],
+    'a symbol and letters' => ['☆alpha', ['Star☆Alpha']],
+    'braces' => ['{alpha}', ['{Alpha}']],
+]);
