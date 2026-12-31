@@ -93,3 +93,106 @@ it('refuses an unknown time zone', function (string $query): void {
 it('accepts the older time zone names that phones send', function (): void {
     $this->getJson(HIGHLIGHTS_URL.'?time_zone=Asia/Calcutta')->assertOk();
 });
+
+describe('memories', function (): void {
+    /** @return array<string, list<int>> The ids of each date. */
+    function memories(?string $timeZone = null): array
+    {
+        return array_map(
+            fn (array $memory): array => array_column($memory['items'], 'id'),
+            array_column(highlights($timeZone)['memories'], null, 'date'),
+        );
+    }
+
+    it('returns the records added a year before each of the next 30 days', function (): void {
+        $first = shelve($this->user, '2025-12-31 00:00:00');
+        $last = shelve($this->user, '2026-01-29 23:59:59');
+        $middle = shelve($this->user, '2026-01-10 12:00:00');
+        shelve($this->user, '2025-12-30 23:59:59');
+        shelve($this->user, '2026-01-30 00:00:00');
+        shelve(User::factory()->create(), '2026-01-10 12:00:00');
+
+        expect(memories())->toBe([
+            '2026-12-31' => [$first->id],
+            '2027-01-10' => [$middle->id],
+            '2027-01-29' => [$last->id],
+        ]);
+    });
+
+    it('leaves out records from this year and from two years ago', function (): void {
+        shelve($this->user, '2024-12-31 12:00:00');
+        shelve($this->user, '2026-12-31 12:00:00');
+
+        expect(memories())->toBe([]);
+    });
+
+    it('returns the first three records of a day, and how many there were', function (): void {
+        $late = shelve($this->user, '2026-01-10 18:00:00');
+        $early = array_map(fn (): CollectionItem => shelve($this->user, '2026-01-10 09:00:00'), range(1, 2));
+        shelve($this->user, '2026-01-10 19:00:00');
+        $other = shelve($this->user, '2026-01-11 09:00:00');
+
+        $memories = highlights()['memories'];
+
+        expect(array_column($memories, 'added_count', 'date'))->toBe(['2027-01-10' => 4, '2027-01-11' => 1])
+            ->and(array_column($memories[0]['items'], 'id'))->toBe([$early[0]->id, $early[1]->id, $late->id])
+            ->and(array_column($memories[1]['items'], 'id'))->toBe([$other->id]);
+    });
+
+    it('has the shape of the collection list', function (): void {
+        shelve($this->user, '2026-01-10 12:00:00');
+
+        $listed = $this->getJson('/api/v1/collection')->assertOk()->json('data.0');
+
+        expect(highlights()['memories'])->toBe([['date' => '2027-01-10', 'added_count' => 1, 'items' => [$listed]]]);
+    });
+
+    it('uses the day where the collector is', function (string $timeZone, string $date): void {
+        $item = shelve($this->user, '2026-01-10 02:30:00');
+
+        expect(memories($timeZone))->toBe([$date => [$item->id]]);
+    })->with([
+        'behind UTC' => ['America/Sao_Paulo', '2027-01-09'],
+        'UTC' => ['UTC', '2027-01-10'],
+        'ahead of UTC' => ['Asia/Tokyo', '2027-01-10'],
+    ]);
+
+    it('finds the first and last day where the collector is', function (): void {
+        $this->travelTo('2026-12-31 12:00:00');
+        // Midnight in São Paulo is 03:00 in UTC.
+        shelve($this->user, '2025-12-31 02:59:59');
+        $first = shelve($this->user, '2025-12-31 03:00:00');
+        $last = shelve($this->user, '2026-01-30 02:59:59');
+        shelve($this->user, '2026-01-30 03:00:00');
+
+        expect(memories('America/Sao_Paulo'))->toBe(['2026-12-31' => [$first->id], '2027-01-29' => [$last->id]]);
+    });
+
+    it('shows records from February 29 on February 28', function (string $today): void {
+        $this->travelTo($today);
+        $before = shelve($this->user, '2028-02-28 12:00:00');
+        $leapDay = shelve($this->user, '2028-02-29 12:00:00');
+
+        expect(memories())->toBe(['2029-02-28' => [$before->id, $leapDay->id]]);
+    })->with([
+        'as the first day' => '2029-02-28 12:00:00',
+        'as the last day' => '2029-01-30 12:00:00',
+    ]);
+
+    it('has nothing on February 29', function (): void {
+        $this->travelTo('2028-02-29 12:00:00');
+        shelve($this->user, '2027-02-28 12:00:00');
+        $march = shelve($this->user, '2027-03-01 12:00:00');
+
+        expect(memories())->toBe(['2028-03-01' => [$march->id]]);
+    });
+
+    it('never returns a removed record', function (): void {
+        $item = shelve($this->user, '2026-01-10 12:00:00');
+        expect(memories())->not->toBe([]);
+
+        $this->deleteJson("/api/v1/collection/items/{$item->id}")->assertNoContent();
+
+        expect(memories())->toBe([]);
+    });
+});

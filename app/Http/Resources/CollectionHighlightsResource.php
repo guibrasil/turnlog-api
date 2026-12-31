@@ -25,6 +25,11 @@ class CollectionHighlightsResource extends JsonResource
                 'week_of' => $pick['week_of'],
                 'item' => new LibraryItemResource($pick['item']),
             ], $this->resource->weeklyPicks),
+            'memories' => array_map(fn (array $memory): array => [
+                'date' => $memory['date'],
+                'added_count' => $memory['added_count'],
+                'items' => $this->items($memory['items']),
+            ], $this->resource->memories),
             'recently_added' => $this->items($this->resource->recentlyAdded),
         ];
     }

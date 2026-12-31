@@ -21,6 +21,7 @@ class CollectionHighlightsService
     public function __construct(
         private readonly CollectionService $collections,
         private readonly WeeklyPickService $weeklyPicks,
+        private readonly CollectionMemoryService $memories,
     ) {}
 
     /** Days, weeks and months are those of the collector's time zone. */
@@ -33,6 +34,7 @@ class CollectionHighlightsService
             collectionCount: $collection->items()->count(),
             wishlistCount: $user->wishlistItems()->count(),
             weeklyPicks: $this->weeklyPicks->forWeeks($collection, $calendar->weeks(self::WEEKS)),
+            memories: $this->memories->upcoming($collection, $calendar),
             recentlyAdded: $collection->items()
                 ->withAlbum()
                 ->latest()
