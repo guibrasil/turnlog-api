@@ -66,7 +66,7 @@ class CollectionController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        return new CollectionHighlightsResource($highlightsService->forUser($user));
+        return new CollectionHighlightsResource($highlightsService->forUser($user, $request->timeZone()));
     }
 
     public function store(AddToCollectionRequest $request): JsonResponse

@@ -12,10 +12,14 @@ use Illuminate\Support\Collection;
  */
 final readonly class CollectionHighlights
 {
-    /** @param Collection<int, CollectionItem> $recentlyAdded */
+    /**
+     * @param  list<array{week_of: string, item: CollectionItem}>  $weeklyPicks
+     * @param  Collection<int, CollectionItem>  $recentlyAdded
+     */
     public function __construct(
         public int $collectionCount,
         public int $wishlistCount,
+        public array $weeklyPicks,
         public Collection $recentlyAdded,
     ) {}
 }

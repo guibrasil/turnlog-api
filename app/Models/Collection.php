@@ -26,4 +26,9 @@ class Collection extends Model
     {
         return $this->hasMany(CollectionItem::class);
     }
+
+    public function weeklyPicks(): HasMany
+    {
+        return $this->hasMany(WeeklyPick::class);
+    }
 }
