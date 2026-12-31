@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Resources;
+
+use App\Models\CollectionItem;
+use App\Services\CollectionHighlights;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Collection;
+
+/**
+ * @property CollectionHighlights $resource
+ */
+class CollectionHighlightsResource extends JsonResource
+{
+    /** @return array<string, mixed> */
+    public function toArray(Request $request): array
+    {
+        return [
+            'collection_count' => $this->resource->collectionCount,
+            'wishlist_count' => $this->resource->wishlistCount,
+            'recently_added' => $this->items($this->resource->recentlyAdded),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, CollectionItem>  $items
+     * @return list<LibraryItemResource>
+     */
+    private function items(Collection $items): array
+    {
+        return $items->map(fn (CollectionItem $item): LibraryItemResource => new LibraryItemResource($item))->values()->all();
+    }
+}
