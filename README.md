@@ -22,6 +22,7 @@ The API stores each account's collection and wishlist, signs people in and makes
 - **Collection and wishlist:** sorting, search, pages and moves between the two lists
 - **Export:** the whole collection as a CSV file, protected against spreadsheet formulas
 - **Stats:** totals, decades and genres, ready to show
+- **Highlights:** a weekly pick, memories and monthly recaps, chosen once so that every device shows the same
 - **Profile picture:** kept as a small square copy without the photo's place or camera details, and opened only by its owner
 - **Account deletion:** removes the account, its picture and its personal data, and revokes Sign in with Apple
 - **One error format:** stable codes that an app can translate
@@ -111,6 +112,7 @@ Every path starts with `/api/v1`. Send `Accept: application/json` and, where a t
 | GET | `/releases/{discogsId}` | Album details and tracklist by side | Yes |
 | GET | `/collection` | The collection | Yes |
 | GET | `/collection/export` | The whole collection as a CSV file | Yes |
+| GET | `/collection/highlights` | Weekly picks, memories, recaps and the newest records | Yes |
 | POST | `/collection/items` | Adds a release, or moves it from the wishlist | Yes |
 | DELETE | `/collection/items/{item}` | Removes a record | Yes |
 | GET | `/wishlist` | The wishlist | Yes |
@@ -120,6 +122,13 @@ Every path starts with `/api/v1`. Send `Accept: application/json` and, where a t
 `/collection` and `/wishlist` accept `sort` (`added_at`, `artist`, `title` or `year`), `order` (`asc` or `desc`), `q` and `page`, with 50 records a page.
 
 `/collection/export` accepts `time_zone`, such as `America/Sao_Paulo`, for the dates in the file. The default is UTC.
+
+`/collection/highlights` accepts `time_zone` too, and its days, weeks and months are those of that zone. It returns:
+
+- `weekly_picks`: a record for this week and the next three. Weeks start on Monday. A pick is saved, so it stays the same all week, and no record repeats until all have been picked
+- `memories`: the records added exactly one year before today and each of the next 29 days, at most three a day
+- `last_month` and `this_month`: how many records were added, and the genre of more than half of them
+- `recently_added`: the four newest records
 
 The [Postman collection](postman/TurnLog.postman_collection.json) has these requests ready to run. Use it with the [local environment](postman/TurnLog-Local.postman_environment.json).
 
