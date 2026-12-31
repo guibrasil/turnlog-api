@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\AddToCollectionRequest;
+use App\Http\Requests\CollectionHighlightsRequest;
 use App\Http\Requests\ExportCollectionRequest;
 use App\Http\Requests\ListLibraryRequest;
+use App\Http\Resources\CollectionHighlightsResource;
 use App\Http\Resources\LibraryItemResource;
 use App\Http\Resources\LibraryPageResource;
 use App\Models\User;
 use App\Services\CollectionExportService;
+use App\Services\CollectionHighlightsService;
 use App\Services\CollectionService;
 use App\Services\LibraryMoveService;
 use Illuminate\Http\JsonResponse;
@@ -54,6 +57,16 @@ class CollectionController extends Controller
             'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    public function highlights(
+        CollectionHighlightsRequest $request,
+        CollectionHighlightsService $highlightsService,
+    ): CollectionHighlightsResource {
+        /** @var User $user */
+        $user = $request->user();
+
+        return new CollectionHighlightsResource($highlightsService->forUser($user, $request->timeZone()));
     }
 
     public function store(AddToCollectionRequest $request): JsonResponse

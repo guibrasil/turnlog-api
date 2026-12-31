@@ -1144,6 +1144,92 @@
                     ]
                 },
                 {
+                    "name": "Collection Highlights",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const highlights = pm.response.json().data;",
+                                    "pm.test('Has every field', () => pm.expect(highlights).to.have.all.keys('collection_count', 'wishlist_count', 'weekly_picks', 'memories', 'last_month', 'this_month', 'recently_added'));",
+                                    "pm.test('Has four weekly picks, or none without records', () => pm.expect(highlights.weekly_picks.length).to.eql(highlights.collection_count === 0 ? 0 : 4));",
+                                    "pm.test('Weeks start on Monday', () => highlights.weekly_picks.forEach(p => pm.expect(new Date(p.week_of).getUTCDay()).to.eql(1)));",
+                                    "pm.test('Has four new records at most', () => pm.expect(highlights.recently_added.length).to.be.at.most(4));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/collection/highlights?time_zone=America/Sao_Paulo",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "collection",
+                                "highlights"
+                            ],
+                            "query": [
+                                {
+                                    "key": "time_zone",
+                                    "value": "America/Sao_Paulo",
+                                    "description": "The collector's time zone, for days, weeks and months. The default is UTC"
+                                }
+                            ]
+                        },
+                        "description": "Returns what the reminders and widgets show. Days, weeks and months are those of `time_zone`.\n\n`weekly_picks` has a record for this week and the next three. Weeks start on Monday. A pick is saved, so it is the same on every device all week. No record repeats until all have been picked.\n\n`memories` has the records added exactly one year before today and each of the next 29 days. Days without any are left out. `items` has the first three of the day, and `added_count` says how many there were. Records from February 29 appear on February 28.\n\n`top_genre` is the genre of more than half of the month's records, or null.\n\nAn empty collection returns zeros and empty lists."
+                    },
+                    "response": [
+                        {
+                            "name": "One record",
+                            "originalRequest": {
+                                "method": "GET",
+                                "header": [
+                                    {
+                                        "key": "Accept",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "url": {
+                                    "raw": "{{base_url}}/collection/highlights?time_zone=America/Sao_Paulo",
+                                    "host": [
+                                        "{{base_url}}"
+                                    ],
+                                    "path": [
+                                        "collection",
+                                        "highlights"
+                                    ],
+                                    "query": [
+                                        {
+                                            "key": "time_zone",
+                                            "value": "America/Sao_Paulo"
+                                        }
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                {
+                                    "key": "Content-Type",
+                                    "value": "application/json"
+                                }
+                            ],
+                            "body": "{\n    \"data\": {\n        \"collection_count\": 1,\n        \"wishlist_count\": 14,\n        \"weekly_picks\": [\n            {\n                \"week_of\": \"2026-12-28\",\n                \"item\": {\n                    \"id\": 128,\n                    \"added_at\": \"2026-12-30T12:00:00Z\",\n                    \"section\": \"\",\n                    \"release\": {\n                        \"id\": 249504,\n                        \"master_id\": 21491,\n                        \"title\": \"London Calling\",\n                        \"artist\": \"The Clash\",\n                        \"year\": 1979,\n                        \"cover_url\": null,\n                        \"label\": \"CBS\",\n                        \"catalog_number\": \"CLASH 3\",\n                        \"country\": \"UK\",\n                        \"format\": \"Vinyl, LP, Album\",\n                        \"genres\": [\n                            \"Rock\"\n                        ],\n                        \"styles\": [\n                            \"Punk\"\n                        ]\n                    }\n                }\n            },\n            {\n                \"week_of\": \"2027-01-04\",\n                \"item\": {\n                    \"id\": 128,\n                    \"added_at\": \"2026-12-30T12:00:00Z\",\n                    \"section\": \"\",\n                    \"release\": {\n                        \"id\": 249504,\n                        \"master_id\": 21491,\n                        \"title\": \"London Calling\",\n                        \"artist\": \"The Clash\",\n                        \"year\": 1979,\n                        \"cover_url\": null,\n                        \"label\": \"CBS\",\n                        \"catalog_number\": \"CLASH 3\",\n                        \"country\": \"UK\",\n                        \"format\": \"Vinyl, LP, Album\",\n                        \"genres\": [\n                            \"Rock\"\n                        ],\n                        \"styles\": [\n                            \"Punk\"\n                        ]\n                    }\n                }\n            },\n            {\n                \"week_of\": \"2027-01-11\",\n                \"item\": {\n                    \"id\": 128,\n                    \"added_at\": \"2026-12-30T12:00:00Z\",\n                    \"section\": \"\",\n                    \"release\": {\n                        \"id\": 249504,\n                        \"master_id\": 21491,\n                        \"title\": \"London Calling\",\n                        \"artist\": \"The Clash\",\n                        \"year\": 1979,\n                        \"cover_url\": null,\n                        \"label\": \"CBS\",\n                        \"catalog_number\": \"CLASH 3\",\n                        \"country\": \"UK\",\n                        \"format\": \"Vinyl, LP, Album\",\n                        \"genres\": [\n                            \"Rock\"\n                        ],\n                        \"styles\": [\n                            \"Punk\"\n                        ]\n                    }\n                }\n            },\n            {\n                \"week_of\": \"2027-01-18\",\n                \"item\": {\n                    \"id\": 128,\n                    \"added_at\": \"2026-12-30T12:00:00Z\",\n                    \"section\": \"\",\n                    \"release\": {\n                        \"id\": 249504,\n                        \"master_id\": 21491,\n                        \"title\": \"London Calling\",\n                        \"artist\": \"The Clash\",\n                        \"year\": 1979,\n                        \"cover_url\": null,\n                        \"label\": \"CBS\",\n                        \"catalog_number\": \"CLASH 3\",\n                        \"country\": \"UK\",\n                        \"format\": \"Vinyl, LP, Album\",\n                        \"genres\": [\n                            \"Rock\"\n                        ],\n                        \"styles\": [\n                            \"Punk\"\n                        ]\n                    }\n                }\n            }\n        ],\n        \"memories\": [],\n        \"last_month\": {\n            \"month\": \"2026-11\",\n            \"added_count\": 0,\n            \"top_genre\": null\n        },\n        \"this_month\": {\n            \"month\": \"2026-12\",\n            \"added_count\": 1,\n            \"top_genre\": \"Rock\"\n        },\n        \"recently_added\": [\n            {\n                \"id\": 128,\n                \"added_at\": \"2026-12-30T12:00:00Z\",\n                \"section\": \"\",\n                \"release\": {\n                    \"id\": 249504,\n                    \"master_id\": 21491,\n                    \"title\": \"London Calling\",\n                    \"artist\": \"The Clash\",\n                    \"year\": 1979,\n                    \"cover_url\": null,\n                    \"label\": \"CBS\",\n                    \"catalog_number\": \"CLASH 3\",\n                    \"country\": \"UK\",\n                    \"format\": \"Vinyl, LP, Album\",\n                    \"genres\": [\n                        \"Rock\"\n                    ],\n                    \"styles\": [\n                        \"Punk\"\n                    ]\n                }\n            }\n        ]\n    }\n}"
+                        }
+                    ]
+                },
+                {
                     "name": "Add to Collection",
                     "event": [
                         {
