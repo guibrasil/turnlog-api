@@ -30,6 +30,8 @@ class CollectionHighlightsResource extends JsonResource
                 'added_count' => $memory['added_count'],
                 'items' => $this->items($memory['items']),
             ], $this->resource->memories),
+            'last_month' => $this->resource->lastMonth,
+            'this_month' => $this->resource->thisMonth,
             'recently_added' => $this->items($this->resource->recentlyAdded),
         ];
     }

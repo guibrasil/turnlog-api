@@ -15,6 +15,8 @@ final readonly class CollectionHighlights
     /**
      * @param  list<array{week_of: string, item: CollectionItem}>  $weeklyPicks
      * @param  list<array{date: string, added_count: int, items: Collection<int, CollectionItem>}>  $memories
+     * @param  array{month: string, added_count: int, top_genre: ?string}  $lastMonth
+     * @param  array{month: string, added_count: int, top_genre: ?string}  $thisMonth
      * @param  Collection<int, CollectionItem>  $recentlyAdded
      */
     public function __construct(
@@ -22,6 +24,8 @@ final readonly class CollectionHighlights
         public int $wishlistCount,
         public array $weeklyPicks,
         public array $memories,
+        public array $lastMonth,
+        public array $thisMonth,
         public Collection $recentlyAdded,
     ) {}
 }

@@ -22,6 +22,7 @@ class CollectionHighlightsService
         private readonly CollectionService $collections,
         private readonly WeeklyPickService $weeklyPicks,
         private readonly CollectionMemoryService $memories,
+        private readonly CollectionRecapService $recaps,
     ) {}
 
     /** Days, weeks and months are those of the collector's time zone. */
@@ -35,6 +36,8 @@ class CollectionHighlightsService
             wishlistCount: $user->wishlistItems()->count(),
             weeklyPicks: $this->weeklyPicks->forWeeks($collection, $calendar->weeks(self::WEEKS)),
             memories: $this->memories->upcoming($collection, $calendar),
+            lastMonth: $this->recaps->forMonth($collection, $calendar->startOfMonth(monthsAgo: 1)),
+            thisMonth: $this->recaps->forMonth($collection, $calendar->startOfMonth()),
             recentlyAdded: $collection->items()
                 ->withAlbum()
                 ->latest()

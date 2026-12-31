@@ -196,3 +196,102 @@ describe('memories', function (): void {
         expect(memories())->toBe([]);
     });
 });
+
+describe('recaps', function (): void {
+    /** @param list<list<string>|null> $genresOfEach */
+    function shelve_genres(User $user, array $genresOfEach): void
+    {
+        foreach ($genresOfEach as $genres) {
+            shelve($user, release: ['genres' => $genres]);
+        }
+    }
+
+    it('counts what was added this month and last month', function (): void {
+        shelve($this->user, '2026-12-01 00:00:00', ['genres' => ['Jazz']]);
+        shelve($this->user, '2026-12-31 11:00:00', ['genres' => ['Jazz']]);
+        shelve($this->user, '2026-11-01 00:00:00', ['genres' => ['Rock']]);
+        shelve($this->user, '2026-11-15 12:00:00', ['genres' => ['Rock']]);
+        shelve($this->user, '2026-11-30 23:59:59', ['genres' => ['Rock']]);
+        shelve($this->user, '2026-10-31 23:59:59');
+        shelve(User::factory()->create(), '2026-11-15 12:00:00');
+
+        expect(highlights())->toMatchArray([
+            'last_month' => ['month' => '2026-11', 'added_count' => 3, 'top_genre' => 'Rock'],
+            'this_month' => ['month' => '2026-12', 'added_count' => 2, 'top_genre' => 'Jazz'],
+        ]);
+    });
+
+    it('uses the month where the collector is', function (string $timeZone, array $lastMonth, array $thisMonth): void {
+        $this->travelTo('2027-01-01 02:30:00');
+        shelve($this->user, '2026-12-01 02:30:00');
+        shelve($this->user, '2027-01-01 02:15:00');
+
+        $highlights = highlights($timeZone);
+
+        expect(array_values($highlights['last_month']))->toBe([...$lastMonth, null])
+            ->and(array_values($highlights['this_month']))->toBe([...$thisMonth, null]);
+    })->with([
+        'behind UTC' => ['America/Sao_Paulo', ['2026-11', 1], ['2026-12', 1]],
+        'UTC' => ['UTC', ['2026-12', 1], ['2027-01', 1]],
+        'ahead of UTC' => ['Asia/Tokyo', ['2026-12', 1], ['2027-01', 1]],
+    ]);
+
+    it('names a genre only when more than half of the records have it', function (array $genresOfEach, ?string $genre): void {
+        shelve_genres($this->user, $genresOfEach);
+
+        expect(highlights()['this_month']['top_genre'])->toBe($genre);
+    })->with([
+        'more than half' => [[['Rock'], ['Rock', 'Jazz'], ['Pop']], 'Rock'],
+        'exactly half' => [[['Rock'], ['Jazz']], null],
+        'the more common of two' => [[['Jazz', 'Rock'], ['Jazz', 'Rock'], ['Rock']], 'Rock'],
+        'alphabetical when equal' => [[['Rock', 'Jazz'], ['Rock', 'Jazz']], 'Jazz'],
+        'repeated in one record' => [[['Rock', 'Rock'], ['Jazz']], null],
+        'records without a genre count too' => [[['Rock'], null, []], null],
+    ]);
+
+    it('no longer counts a removed record', function (): void {
+        $item = shelve($this->user, '2026-11-15 12:00:00');
+
+        $this->deleteJson("/api/v1/collection/items/{$item->id}")->assertNoContent();
+
+        expect(highlights()['last_month']['added_count'])->toBe(0);
+    });
+});
+
+it('returns zeros and empty lists for an empty collection', function (): void {
+    $this->getJson(HIGHLIGHTS_URL)->assertOk()->assertExactJson(['data' => [
+        'collection_count' => 0,
+        'wishlist_count' => 0,
+        'weekly_picks' => [],
+        'memories' => [],
+        'last_month' => ['month' => '2026-11', 'added_count' => 0, 'top_genre' => null],
+        'this_month' => ['month' => '2026-12', 'added_count' => 0, 'top_genre' => null],
+        'recently_added' => [],
+    ]]);
+});
+
+it('needs the same number of queries for any size, and never reads the full Discogs reply', function (): void {
+    $queries = function (): array {
+        // Choosing the weekly picks takes a few more, once a week.
+        highlights();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        highlights();
+        DB::disableQueryLog();
+
+        return array_column(DB::getQueryLog(), 'query');
+    };
+    shelve($this->user, '2026-01-10 12:00:00');
+    shelve($this->user, '2026-11-15 12:00:00');
+    shelve($this->user);
+    $small = $queries();
+
+    foreach (range(1, 100) as $number) {
+        shelve($this->user, '2026-01-10 12:00:00');
+        shelve($this->user, now()->subDays($number % 60)->toDateTimeString());
+    }
+    $large = $queries();
+
+    expect(count($large))->toBe(count($small))->toBeLessThanOrEqual(16)
+        ->and(implode("\n", $large))->not->toContain('"raw"')->not->toContain('select * from "releases"');
+});
