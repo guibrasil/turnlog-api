@@ -11,6 +11,7 @@ use App\Http\Controllers\PlayController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProfilePictureController;
 use App\Http\Controllers\ReleaseController;
+use App\Http\Controllers\SuggestionController;
 use App\Http\Controllers\WishlistController;
 use App\Http\Middleware\RefuseLargeFiles;
 use App\Http\Middleware\ThrottleOneAtATime;
@@ -66,6 +67,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
         Route::post('items/{item}/plays', [PlayController::class, 'store']);
         Route::delete('items/{item}/plays/{play}', [PlayController::class, 'destroy']);
     });
+
+    // POST, so that the mood and weather aren't in the address, which access logs keep.
+    Route::post('suggestions', SuggestionController::class);
 
     Route::prefix('wishlist')->group(function (): void {
         Route::get('/', [WishlistController::class, 'index']);
