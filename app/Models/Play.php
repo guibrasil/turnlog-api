@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * One time that a record was played. It is deleted with its record.
  *
  * The app makes a new `idempotency_key` for each play, and sends the same one when
- * it tries again. It is saved in lowercase, because SQLite and MySQL don't agree on
+ * it tries again. It is saved in lowercase, because SQLite and MariaDB don't agree on
  * whether capitals are different.
  */
 #[Fillable(['collection_item_id', 'idempotency_key', 'played_at'])]
