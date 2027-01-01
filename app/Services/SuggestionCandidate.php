@@ -15,6 +15,27 @@ final readonly class SuggestionCandidate
 {
     private const int DAYS_UNTIL_WORTH_SAYING = 30;
 
+    /*
+     * Each level is worth more than everything below it together, even with the most
+     * luck: 240 - 120 is more than 90 + 15 + 10, and 30 is more than 15 + 10.
+     */
+    private const int MOOD = 240;
+
+    /** Points by the days since the last play, with the longest first. */
+    private const array REST = [90 => 90, 30 => 60, 7 => 30, 0 => 0];
+
+    private const int RECENT_ARTIST = -60;
+
+    private const int RECENT_STYLE = -60;
+
+    private const int WEATHER = 6;
+
+    private const int TIME_OF_DAY = 6;
+
+    private const int SEASON = 2;
+
+    private const int DAY_OF_WEEK = 1;
+
     private ?CarbonImmutable $lastPlayedAt;
 
     private ?string $moodSound;
@@ -34,6 +55,7 @@ final readonly class SuggestionCandidate
         public CollectionItem $item,
         private SuggestionMoment $moment,
         SuggestionSounds $sounds,
+        private RecentPlays $recent,
     ) {
         $release = $item->release;
 
@@ -46,6 +68,35 @@ final readonly class SuggestionCandidate
         $this->lastPlayedAt = $item->plays_max_played_at === null
             ? null
             : CarbonImmutable::parse($item->plays_max_played_at, 'UTC');
+    }
+
+    /** How well the record suits the moment, before luck. */
+    public function points(): int
+    {
+        $release = $this->item->release;
+
+        return array_sum([
+            $this->moodSound === null ? 0 : self::MOOD,
+            $this->restPoints(),
+            $this->recent->haveArtistOf($release) ? self::RECENT_ARTIST : 0,
+            $this->recent->shareStyleWith($release) ? self::RECENT_STYLE : 0,
+            $this->weatherSound === null ? 0 : self::WEATHER,
+            $this->timeSound === null ? 0 : self::TIME_OF_DAY,
+            $this->seasonSound === null ? 0 : self::SEASON,
+            $this->daySound === null ? 0 : self::DAY_OF_WEEK,
+        ]);
+    }
+
+    /** A record without plays has rested the longest. */
+    private function restPoints(): int
+    {
+        foreach (self::REST as $days => $points) {
+            if ($this->daysSincePlayed() >= $days) {
+                return $points;
+            }
+        }
+
+        return 0;
     }
 
     /**
