@@ -216,3 +216,12 @@ it('needs a session to remove a play', function (): void {
 
     expect(Play::count())->toBe(1);
 });
+
+it('deletes the plays of a record that is removed from the collection', function (): void {
+    $removed = Play::factory()->for(recordLasting('3:19'))->create();
+    $kept = Play::factory()->for(recordLasting('2:44'))->create();
+
+    $this->deleteJson("/api/v1/collection/items/{$removed->collection_item_id}")->assertNoContent();
+
+    expect(Play::sole()->id)->toBe($kept->id);
+});
