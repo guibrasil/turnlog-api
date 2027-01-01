@@ -9,6 +9,12 @@ namespace App\Enums;
  */
 enum SuggestionReason: string
 {
+    case Mood = 'mood';
     case NoPlaysLogged = 'no_plays_logged';
     case NotPlayedSince = 'not_played_since';
+    case WeatherAndTime = 'weather_and_time';
+    case Weather = 'weather';
+    case TimeOfDay = 'time_of_day';
+    case Season = 'season';
+    case DayOfWeek = 'day_of_week';
 }

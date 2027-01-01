@@ -6,7 +6,9 @@ namespace App\Services;
 
 use App\Enums\Mood;
 use App\Enums\Season;
+use App\Enums\TimeOfDay;
 use App\Enums\Weather;
+use Carbon\CarbonImmutable;
 
 /**
  * When and how the collector wants to listen. Anything unknown is null, and never
@@ -25,4 +27,15 @@ final readonly class SuggestionMoment
         public ?string $localDate = null,
         public ?string $localTime = null,
     ) {}
+
+    public function timeOfDay(): ?TimeOfDay
+    {
+        return $this->localTime === null ? null : TimeOfDay::at($this->localTime);
+    }
+
+    /** In English and lowercase, such as sunday. The server's day could be another one. */
+    public function dayOfWeek(): ?string
+    {
+        return $this->localDate === null ? null : strtolower(CarbonImmutable::parse($this->localDate)->englishDayOfWeek);
+    }
 }

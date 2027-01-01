@@ -14,7 +14,10 @@ class SuggestionService
 {
     private const int COUNT = 5;
 
-    public function __construct(private readonly CollectionService $collections) {}
+    public function __construct(
+        private readonly CollectionService $collections,
+        private readonly SuggestionSounds $sounds,
+    ) {}
 
     /** @param list<int> $excludedItemIds Unknown ids are ignored. */
     public function suggest(User $user, SuggestionMoment $moment, array $excludedItemIds = []): CollectionSuggestions
@@ -26,7 +29,7 @@ class SuggestionService
             ->get()
             ->except($excludedItemIds)
             ->toBase()
-            ->map(fn (CollectionItem $item): SuggestionCandidate => new SuggestionCandidate($item))
+            ->map(fn (CollectionItem $item): SuggestionCandidate => new SuggestionCandidate($item, $moment, $this->sounds))
             ->values();
 
         return new CollectionSuggestions(
