@@ -6,6 +6,7 @@ use App\Identity\GoogleIdentityProvider;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\EmailCode;
+use App\Models\Play;
 use App\Models\Release;
 use App\Models\SocialAccount;
 use App\Models\User;
@@ -24,7 +25,7 @@ use Tests\Support\FakeIdentityProvider;
 function accountWithEverything(string $email = 'alex@example.com'): User
 {
     $user = User::factory()->create(['email' => $email]);
-    CollectionItem::factory()->count(2)->for(Collection::factory()->for($user))->create();
+    CollectionItem::factory()->count(2)->for(Collection::factory()->for($user))->has(Play::factory()->count(2))->create();
     WishlistItem::factory()->for(Wishlist::factory()->for($user))->create();
     $user->socialAccounts()->create(['provider' => 'google', 'provider_user_id' => "google-{$email}"]);
     $user->createToken('iPad');
@@ -46,7 +47,7 @@ function rowsInEveryTable(): array
 {
     return collect([
         'users', 'personal_access_tokens', 'email_codes', 'password_reset_tokens', 'social_accounts',
-        'collections', 'collection_items', 'wishlists', 'wishlist_items',
+        'collections', 'collection_items', 'plays', 'wishlists', 'wishlist_items',
     ])->mapWithKeys(fn (string $table): array => [$table => DB::table($table)->count()])->all();
 }
 

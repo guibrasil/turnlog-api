@@ -97,3 +97,83 @@ it('copes with a track that is missing everything', function (): void {
         ['name' => null, 'tracks' => [['position' => '', 'title' => '', 'duration' => null]]],
     ]);
 });
+
+/** Tracks with these lengths, as Discogs sends them. */
+function tracksLasting(mixed ...$durations): array
+{
+    return array_map(fn (mixed $duration): array => [
+        'type_' => 'track', 'position' => '', 'title' => 'Track', 'duration' => $duration,
+    ], $durations);
+}
+
+it('adds up the lengths of the tracks', function (): void {
+    expect((new DiscogsTracklist(tracksLasting('3:19', '2:44', '1:02:45')))->durationInSeconds())->toBe(4_128);
+});
+
+it('reads the length of a track', function (string $duration, int $seconds): void {
+    expect((new DiscogsTracklist(tracksLasting($duration)))->durationInSeconds())->toBe($seconds);
+})->with([
+    'minutes and seconds' => ['3:19', 199],
+    'a leading zero' => ['03:19', 199],
+    'less than a minute' => ['0:45', 45],
+    'more than an hour in minutes' => ['63:20', 3_800],
+    'hours' => ['1:02:45', 3_765],
+    'hours with a leading zero' => ['01:02:45', 3_765],
+    'spaces around it' => [' 3:19 ', 199],
+]);
+
+it('does not know the length of an album when one track has none', function (mixed $duration): void {
+    expect((new DiscogsTracklist(tracksLasting('3:19', $duration)))->durationInSeconds())->toBeNull();
+})->with([
+    'empty' => [''],
+    'missing' => [null],
+    'a number' => [319],
+    'zero' => ['0:00'],
+    'zero with hours' => ['0:00:00'],
+    'a dot' => ['3.19'],
+    'minute and second marks' => ['3\'19"'],
+    'about' => ['~3:00'],
+    'no separator' => ['319'],
+    'too many seconds' => ['3:75'],
+    'one digit for seconds' => ['3:5'],
+    'too many minutes after hours' => ['1:75:00'],
+    'too many parts' => ['1:02:03:04'],
+    'negative' => ['-3:19'],
+    'text' => ['unknown'],
+    'a line break inside' => ["3:19\n2:44"],
+]);
+
+it('leaves headings out of the length', function (): void {
+    expect((new DiscogsTracklist([
+        ['type_' => 'heading', 'position' => '', 'title' => 'Side A', 'duration' => ''],
+        ['type_' => 'heading', 'position' => '', 'title' => 'Side B', 'duration' => '20:00'],
+        ...tracksLasting('3:19'),
+    ]))->durationInSeconds())->toBe(199);
+});
+
+it('counts a track made of parts once', function (string $position, string $duration, array $parts, ?int $seconds): void {
+    expect((new DiscogsTracklist([[
+        'type_' => 'index', 'position' => $position, 'title' => 'Medley', 'duration' => $duration,
+        'sub_tracks' => tracksLasting(...$parts),
+    ]]))->durationInSeconds())->toBe($seconds);
+})->with(['with a position' => ['A1'], 'without a position' => ['']])->with([
+    'its own length' => ['10:00', ['4:00', '5:00'], 600],
+    'its own length, and parts without one' => ['10:00', ['', ''], 600],
+    'only the lengths of its parts' => ['', ['4:00', '5:00'], 540],
+    'a part without a length' => ['', ['4:00', ''], null],
+    'no parts' => ['', [], null],
+]);
+
+it('does not know the length when there are no tracks', function (mixed $tracklist): void {
+    expect((new DiscogsTracklist($tracklist))->durationInSeconds())->toBeNull();
+})->with([
+    'missing' => [null],
+    'empty' => [[]],
+    'wrong type' => ['x'],
+    'wrong items' => [['x', null, 5]],
+    'only headings' => [[['type_' => 'heading', 'title' => 'Side A', 'duration' => '20:00']]],
+]);
+
+it('skips entries that are not tracks when it adds up the lengths', function (): void {
+    expect((new DiscogsTracklist(['x', null, ...tracksLasting('3:19')]))->durationInSeconds())->toBe(199);
+});

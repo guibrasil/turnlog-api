@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['collection_id', 'release_id', 'wishlisted_at', 'created_by_move'])]
 class CollectionItem extends Model
@@ -26,6 +27,11 @@ class CollectionItem extends Model
     public function release(): BelongsTo
     {
         return $this->belongsTo(Release::class);
+    }
+
+    public function plays(): HasMany
+    {
+        return $this->hasMany(Play::class);
     }
 
     /** Reads what LibraryItemResource shows, without the full Discogs reply, which is large. */

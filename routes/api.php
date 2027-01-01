@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailCodeController;
 use App\Http\Controllers\Auth\SocialSignInController;
 use App\Http\Controllers\CollectionController;
+use App\Http\Controllers\PlayController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProfilePictureController;
 use App\Http\Controllers\ReleaseController;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 // Longer numbers don't fit an integer, so they can't be the id of anything.
 Route::patterns([
     'item' => '[0-9]{1,18}',
+    'play' => '[0-9]{1,18}',
     'discogsId' => '[0-9]{1,18}',
 ]);
 
@@ -61,6 +63,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
         Route::get('highlights', [CollectionController::class, 'highlights']);
         Route::post('items', [CollectionController::class, 'store']);
         Route::delete('items/{item}', [CollectionController::class, 'destroy']);
+        Route::post('items/{item}/plays', [PlayController::class, 'store']);
+        Route::delete('items/{item}/plays/{play}', [PlayController::class, 'destroy']);
     });
 
     Route::prefix('wishlist')->group(function (): void {

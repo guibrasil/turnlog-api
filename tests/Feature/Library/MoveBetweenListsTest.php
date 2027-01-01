@@ -6,6 +6,7 @@ use App\Discogs\DiscogsClient;
 use App\Discogs\FakeDiscogsClient;
 use App\Models\Collection;
 use App\Models\CollectionItem;
+use App\Models\Play;
 use App\Models\Release;
 use App\Models\User;
 use App\Models\Wishlist;
@@ -385,4 +386,22 @@ it('asks Discogs for a new album before the transaction starts', function (): vo
     addToCollection(249504)->assertCreated();
 
     expect($levelDuringCall)->toBe($levelOutside);
+});
+
+it('keeps the plays of a record that was there before the move', function (): void {
+    $play = Play::factory()->for(owned())->create();
+    gotIt(wishedOn('2026-11-02 08:30:00')->id)->assertOk();
+
+    undo($play->collection_item_id)->assertCreated();
+
+    expect(Play::sole()->id)->toBe($play->id);
+});
+
+it('deletes the plays with a record that the undo deletes', function (): void {
+    $itemId = gotIt(wishedOn('2026-11-02 08:30:00')->id)->assertCreated()->json('data.id');
+    Play::factory()->for(CollectionItem::find($itemId))->create();
+
+    undo($itemId)->assertCreated();
+
+    expect(Play::count())->toBe(0);
 });

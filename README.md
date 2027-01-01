@@ -20,6 +20,7 @@ The API stores each account's collection and wishlist, signs people in and makes
 - **Sign-in without passwords:** a 6-digit email code, Apple or Google
 - **Vinyl search:** by words or barcode, with the caller's own records marked in the results
 - **Collection and wishlist:** sorting, search, pages and moves between the two lists
+- **Plays:** when each record was played, with Undo. A repeated request never saves two
 - **Export:** the whole collection as a CSV file, protected against spreadsheet formulas
 - **Stats:** totals, decades and genres, ready to show
 - **Highlights:** a weekly pick, memories and monthly recaps, chosen once so that every device shows the same
@@ -114,7 +115,9 @@ Every path starts with `/api/v1`. Send `Accept: application/json` and, where a t
 | GET | `/collection/export` | The whole collection as a CSV file | Yes |
 | GET | `/collection/highlights` | Weekly picks, memories, recaps and the newest records | Yes |
 | POST | `/collection/items` | Adds a release, or moves it from the wishlist | Yes |
-| DELETE | `/collection/items/{item}` | Removes a record | Yes |
+| DELETE | `/collection/items/{item}` | Removes a record and its plays | Yes |
+| POST | `/collection/items/{item}/plays` | Saves that the record is being played now | Yes |
+| DELETE | `/collection/items/{item}/plays/{play}` | Removes one play | Yes |
 | GET | `/wishlist` | The wishlist | Yes |
 | POST | `/wishlist/items` | Adds a release, or moves it from the collection | Yes |
 | DELETE | `/wishlist/items/{item}` | Removes a record | Yes |
@@ -129,6 +132,8 @@ Every path starts with `/api/v1`. Send `Accept: application/json` and, where a t
 - `memories`: the records added exactly one year before today and each of the next 29 days, at most three a day
 - `last_month` and `this_month`: how many records were added, and the genre of more than half of them
 - `recently_added`: the four newest records
+
+Saving a play needs an `idempotency_key`, a UUID that the app makes for each play. Sending the same key again for the same record returns the first play with 200 instead of 201, so an app can safely try again. The answer has the play's `id`, `played_at` and `duration_seconds`: the total of the album's track lengths, or `null` when any of them is missing or unclear.
 
 The [Postman collection](postman/TurnLog.postman_collection.json) has these requests ready to run. Use it with the [local environment](postman/TurnLog-Local.postman_environment.json).
 

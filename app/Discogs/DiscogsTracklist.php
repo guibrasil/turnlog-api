@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Discogs;
 
+use Illuminate\Support\Collection;
+
 /**
- * Reads the tracks of a Discogs release and groups them by side.
+ * Reads the tracks of a Discogs release, groups them by side and adds up their lengths.
  *
  * @phpstan-type Track array{position: string, title: string, duration: ?string}
  */
@@ -13,6 +15,9 @@ final readonly class DiscogsTracklist
 {
     /** A, AA, A1, AA1, A1a, Ba, A-1. Not CD1-1, which is a disc. */
     private const string SIDE = '/^(AA|[A-Z])(?:[a-z]|[\s.-]*\d.*)?$/';
+
+    /** 3:19, 63:20 and 1:02:45. Anyone can edit Discogs, and anything else is not guessed. */
+    private const string LENGTH = '/^(?:(\d{1,2}):(?=[0-5]\d:))?(\d{1,3}):([0-5]\d)$/D';
 
     public function __construct(private mixed $tracklist) {}
 
@@ -35,11 +40,49 @@ final readonly class DiscogsTracklist
         return array_values($sides);
     }
 
+    /** Null when there are no tracks, or when the length of any of them is unknown. */
+    public function durationInSeconds(): ?int
+    {
+        return $this->totalLength($this->tracklist);
+    }
+
+    private function totalLength(mixed $entries): ?int
+    {
+        $lengths = $this->withoutHeadings($entries)->map($this->length(...));
+
+        return $lengths->isEmpty() || $lengths->containsStrict(null) ? null : $lengths->sum();
+    }
+
+    /**
+     * The parts count only when the entry has no length of its own.
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    private function length(array $entry): ?int
+    {
+        if (preg_match(self::LENGTH, $this->text($entry, 'duration'), $match) === 1) {
+            $seconds = (int) $match[1] * 3600 + (int) $match[2] * 60 + (int) $match[3];
+
+            // No track lasts nothing, so 0:00 means that nobody knew.
+            if ($seconds > 0) {
+                return $seconds;
+            }
+        }
+
+        return $this->totalLength($entry['sub_tracks'] ?? null);
+    }
+
+    /** @return Collection<int, array<string, mixed>> */
+    private function withoutHeadings(mixed $entries): Collection
+    {
+        return collect(is_array($entries) ? $entries : [])
+            ->filter(fn (mixed $entry): bool => is_array($entry) && ($entry['type_'] ?? 'track') !== 'heading');
+    }
+
     /** @return list<Track> */
     private function tracks(mixed $entries): array
     {
-        return collect(is_array($entries) ? $entries : [])
-            ->filter(fn (mixed $entry): bool => is_array($entry) && ($entry['type_'] ?? 'track') !== 'heading')
+        return $this->withoutHeadings($entries)
             ->flatMap(fn (array $entry): array => $this->parts($entry) ?: [$this->track($entry)])
             ->values()
             ->all();
