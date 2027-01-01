@@ -39,4 +39,13 @@ class PlayService
             )->setRelation('collectionItem', $item->load('release'));
         });
     }
+
+    /** @throws ModelNotFoundException also when the play is on another record */
+    public function remove(User $user, int $itemId, int $playId): void
+    {
+        $this->collections->collectionOf($user)
+            ->items()->findOrFail($itemId)
+            ->plays()->findOrFail($playId)
+            ->delete();
+    }
 }

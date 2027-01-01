@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 // Longer numbers don't fit an integer, so they can't be the id of anything.
 Route::patterns([
     'item' => '[0-9]{1,18}',
+    'play' => '[0-9]{1,18}',
     'discogsId' => '[0-9]{1,18}',
 ]);
 
@@ -63,6 +64,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
         Route::post('items', [CollectionController::class, 'store']);
         Route::delete('items/{item}', [CollectionController::class, 'destroy']);
         Route::post('items/{item}/plays', [PlayController::class, 'store']);
+        Route::delete('items/{item}/plays/{play}', [PlayController::class, 'destroy']);
     });
 
     Route::prefix('wishlist')->group(function (): void {

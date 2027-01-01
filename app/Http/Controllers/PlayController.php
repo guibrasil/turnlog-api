@@ -9,6 +9,8 @@ use App\Http\Resources\PlayResource;
 use App\Models\User;
 use App\Services\PlayService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class PlayController extends Controller
 {
@@ -24,5 +26,15 @@ class PlayController extends Controller
         return (new PlayResource($play))
             ->response()
             ->setStatusCode($play->wasRecentlyCreated ? 201 : 200);
+    }
+
+    public function destroy(Request $request, int $item, int $play): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $this->playService->remove($user, $item, $play);
+
+        return response()->noContent();
     }
 }
