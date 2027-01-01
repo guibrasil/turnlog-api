@@ -2,7 +2,7 @@
 #
 # Runs on the production server. Use it only through deploy.sh, which explains the three actions.
 #
-# It never prints the value of a setting, only its name.
+# It never prints the value of a setting or a record, only names and totals.
 
 set -euo pipefail
 shopt -s inherit_errexit # A check that can't run must never look like one without problems.
@@ -11,14 +11,24 @@ site=$HOME/domains/turnlog-api.guibrasilmed.com
 app=$site/app
 backups=$HOME/turnlog-backups
 backups_kept=3
-counted_tables="users collections collection_items wishlists wishlist_items releases"
+unfinished=$backups/unfinished # Names the backup to put back, from the first change until all has worked.
+logs=$backups                  # Private, because an error can hold a record.
+counted_tables="users social_accounts collections collection_items plays weekly_picks wishlists wishlist_items releases"
 
-login=$(mktemp)   # The database's password, for its own tools. Only this account can read it.
-state=unchanged   # unchanged, closed, changed or done. It decides what a failure means.
+login=$(mktemp) # The database's password, for its own tools. Only this account can read it.
+database=
+
+# What a failure means:
+#   unchanged   nothing has happened
+#   closed      the API is closed, and nothing else has changed
+#   changed     only "back" can repair it
+state=unchanged
 
 finish() {
   local code=$?
-  rm -f "$login"
+  # The connection may be gone, and this must be done anyway.
+  set +e
+  rm -rf "$login" "$backups/making" "$site/app.restoring"
   [ "$code" = 0 ] && return
 
   case "$state" in
@@ -26,8 +36,12 @@ finish() {
       echo "error: stopped. Nothing was changed." >&2
       ;;
     closed)
-      (cd "$app" && php artisan up) >&2 || true
-      echo "error: stopped before any change. The API is open again." >&2
+      rm -f "$unfinished"
+      if (cd "$app" && php artisan up) > /dev/null 2>&1; then
+        echo "error: stopped before any change. The API is open again." >&2
+      else
+        echo "error: stopped before any change, but the API can't be opened. Run on the server: php artisan up" >&2
+      fi
       ;;
     changed)
       echo "error: stopped halfway. THE API IS CLOSED. To put back what was there: ./deploy.sh back" >&2
@@ -35,6 +49,8 @@ finish() {
   esac
 }
 trap finish EXIT
+trap 'exit 129' HUP INT TERM
+trap '' PIPE # Writing to a lost connection is then an ordinary error, which ends in finish.
 
 fail() {
   echo "error: $1" >&2
@@ -49,29 +65,35 @@ wrong_settings() {
     require "$argv[1]/vendor/autoload.php";
     $settings = Dotenv\Dotenv::createArrayBacked($argv[1])->load();
     $expected = [
-        "APP_ENV" => "production",
-        "APP_DEBUG" => "false",
-        "APP_URL" => "https://turnlog-api.guibrasilmed.com",
-        "APPLE_CLIENT_ID" => "com.guibrasil.turnlog",
-        "LOG_STACK" => "daily",
-        "CACHE_STORE" => "file",
-        "QUEUE_CONNECTION" => "sync",
-        "MAIL_MAILER" => "smtp",
+        "APP_ENV" => ["production"],
+        "APP_DEBUG" => ["false"],
+        "APP_URL" => ["https://turnlog-api.guibrasilmed.com"],
+        "APPLE_CLIENT_ID" => ["com.guibrasil.turnlog"],
+        "DB_CONNECTION" => ["mysql", "mariadb"],
+        "LOG_STACK" => ["daily"],
+        "CACHE_STORE" => ["file"],
+        "QUEUE_CONNECTION" => ["sync"],
+        "MAIL_MAILER" => ["smtp"],
     ];
     $needed = [
         "APP_KEY", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD",
         "MAIL_HOST", "MAIL_PORT", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_FROM_ADDRESS",
         "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY", "GOOGLE_CLIENT_IDS", "DISCOGS_TOKEN",
     ];
-    foreach ($expected as $name => $value) {
-        if (($settings[$name] ?? null) !== $value) {
-            echo "$name should be $value\n";
+    $isEmpty = fn (string $name): bool => in_array($settings[$name] ?? "", ["", "null"], true);
+    foreach ($expected as $name => $values) {
+        if (! in_array($settings[$name] ?? null, $values, true)) {
+            echo "$name should be ".implode(" or ", $values)."\n";
         }
     }
     foreach ($needed as $name) {
-        if (in_array($settings[$name] ?? "", ["", "null"], true)) {
+        if ($isEmpty($name)) {
             echo "$name is missing\n";
         }
+    }
+    // The app would use it instead of the other DB_ settings, which are those of the backup.
+    if (! $isEmpty("DB_URL")) {
+        echo "DB_URL should be empty\n";
     }
   ' "$1"
 }
@@ -81,37 +103,63 @@ use_database_of() {
   database=$(php -r '
     require "$argv[1]/vendor/autoload.php";
     $settings = Dotenv\Dotenv::createArrayBacked($argv[1])->load();
-    $quoted = fn (string $name, string $default = ""): string => "\"".addcslashes($settings[$name] ?? $default, "\\\"")."\"";
-    file_put_contents($argv[2], implode("\n", [
-        "[client]",
-        "host=".$quoted("DB_HOST", "localhost"),
-        "port=".$quoted("DB_PORT", "3306"),
-        "user=".$quoted("DB_USERNAME"),
-        "password=".$quoted("DB_PASSWORD"),
-        "default-character-set=utf8mb4",
-        "",
-    ]));
+    $lines = ["[client]", "default-character-set=utf8mb4"];
+    $options = ["host" => "DB_HOST", "port" => "DB_PORT", "socket" => "DB_SOCKET", "user" => "DB_USERNAME", "password" => "DB_PASSWORD"];
+    foreach ($options as $option => $name) {
+        if (! in_array($settings[$name] ?? "", ["", "null"], true)) {
+            $lines[] = $option."=\"".addcslashes($settings[$name], "\\\"")."\"";
+        }
+    }
+    file_put_contents($argv[2], implode("\n", $lines)."\n");
     echo $settings["DB_DATABASE"] ?? "";
   ' "$1" "$login")
-  [ -n "$database" ] || fail "DB_DATABASE is missing"
 }
 
 # --- Database -----------------------------------------------------------------
 
 # MariaDB's tools have two names, depending on the version.
 database_tool() {
-  command -v "$1" || command -v "$2" || fail "the server has neither $1 nor $2"
+  command -v "$1" || command -v "$2"
 }
 
+# Its errors can hold the login, so they aren't shown.
 sql() {
-  "$(database_tool mariadb mysql)" --defaults-extra-file="$login" --batch --skip-column-names "$database" --execute="$1"
+  "$(database_tool mariadb mysql)" --defaults-extra-file="$login" --batch --skip-column-names "$database" --execute="$1" 2> /dev/null \
+    || fail "the database refused a question"
 }
 
+database_answers() {
+  [ -n "$database" ] && (sql "select 1") > /dev/null 2>&1
+}
+
+# Accounts, records and pictures, one kind a line. Takes the kinds, or uses all that exist.
 count_records() {
-  local table
-  for table in $counted_tables; do
-    echo "$table $(sql "select count(*) from $table")"
+  local kind kinds=${1:-}
+  if [ -z "$kinds" ]; then
+    local existing
+    existing=$(sql "show tables")
+    for kind in $counted_tables; do
+      if grep -qx "$kind" <<< "$existing"; then
+        kinds="$kinds $kind"
+      fi
+    done
+    kinds="$kinds pictures"
+  fi
+
+  for kind in $kinds; do
+    if [ "$kind" = pictures ]; then
+      echo "pictures $(find "$app/storage/app" -type f -path '*/profile-pictures/*' | wc -l | tr -d ' ')"
+    else
+      echo "$kind $(sql "select count(*) from $kind")"
+    fi
   done
+}
+
+# Takes a backup.
+compare_records() {
+  local now
+  now=$(count_records "$(cut -d ' ' -f 1 "$1/counts" | tr '\n' ' ')")
+  diff "$1/counts" - <<< "$now" >&2 || fail "the number of records changed (< before, > now)"
 }
 
 missing_migrations() {
@@ -122,16 +170,25 @@ missing_migrations() {
 
 # --- Backups ------------------------------------------------------------------
 
-# Makes a whole copy, and stops when it can't be read back. Takes the reason: update or back. Sets $backup.
+# Makes a whole copy, which gets its name only when it can be read back. Takes the reason: update or back. Sets $backup.
 make_backup() {
-  backup=$backups/$(date -u +%Y-%m-%d-%H%M%S)-$1
-  mkdir -p "$backup"
-  chmod 700 "$backups" "$backup" # It holds every setting and email address.
-  count_records > "$backup/counts"
+  local making=$backups/making
+  mkdir -p "$backups"
+  chmod 700 "$backups" # It holds every setting and email address.
+  rm -rf "$making"
+  mkdir "$making"
+
+  count_records > "$making/counts"
   "$(database_tool mariadb-dump mysqldump)" --defaults-extra-file="$login" \
-    --single-transaction --quick --no-tablespaces "$database" | gzip > "$backup/database.sql.gz"
-  tar -czf "$backup/app.tar.gz" -C "$site" --exclude=app/storage/logs app
-  check_backup "$backup"
+    --single-transaction --quick --no-tablespaces "$database" 2> "$logs/backup.log" | gzip > "$making/database.sql.gz" \
+    || fail "the database couldn't be copied. Is the disk full? Details on the server, in turnlog-backups/backup.log"
+  tar -czf "$making/app.tar.gz" -C "$site" --exclude=app/storage/logs app \
+    || fail "the app couldn't be copied. Is the disk full?"
+  check_backup "$making"
+
+  backup=$backups/$(date -u +%Y-%m-%d-%H%M%S)-$1
+  mv "$making" "$backup"
+  chmod 700 "$backup"
 }
 
 check_backup() {
@@ -144,7 +201,9 @@ check_backup() {
 
 # The names start with the date, so the last is the newest. Takes the reason.
 list_backups() {
-  find -L "$backups" -mindepth 1 -maxdepth 1 -type d -name "*-$1" 2> /dev/null | LC_ALL=C sort
+  if [ -d "$backups" ]; then
+    find -L "$backups" -mindepth 1 -maxdepth 1 -type d -name "*-$1" | LC_ALL=C sort
+  fi
 }
 
 delete_old_backups() {
@@ -157,14 +216,26 @@ delete_old_backups() {
 
 # Prints everything that stops an update, one a line.
 problems() {
+  if [ -e "$unfinished" ]; then
+    echo "the last update or way back didn't finish. Run ./deploy.sh back"
+  fi
+
   local tool
   for tool in composer gzip tar; do
     command -v "$tool" > /dev/null || echo "the server needs $tool"
   done
-  command -v mariadb-dump > /dev/null || command -v mysqldump > /dev/null || echo "the server needs mariadb-dump"
+  database_tool mariadb-dump mysqldump > /dev/null || echo "the server needs mariadb-dump"
+
   wrong_settings "$app"
+  database_answers || echo "the database refuses the DB_ settings"
+
   git -C "$app" status --porcelain --untracked-files=no | sed 's/^.. \(.*\)/\1 was changed on the server/'
+  comm -12 \
+    <(git -C "$app" ls-files --others | LC_ALL=C sort) \
+    <(git -C "$app" ls-tree -r --name-only origin/main | LC_ALL=C sort) \
+    | sed 's/$/ is on the server, and the update has another one/'
   git -C "$app" merge-base --is-ancestor HEAD origin/main || echo "the server has commits that main doesn't"
+
   php -r '
     if (PHP_VERSION_ID < 80300) {
         echo "PHP 8.3 or later is needed\n";
@@ -176,16 +247,18 @@ problems() {
 }
 
 start() {
-  # An earlier "back" was interrupted between its two last moves.
-  if [ ! -e "$app" ] && [ -d "$site/app.replaced" ]; then
-    mv "$site/app.replaced" "$app"
-  fi
-  [ -d "$app" ] || fail "$app doesn't exist"
-  cd "$app"
+  command -v flock > /dev/null || fail "the server needs flock"
 
   # Released when this ends, however it ends.
   exec 9> "$HOME/.turnlog-update.lock"
   flock --nonblock 9 || fail "another update is running"
+
+  # An earlier "back" was interrupted between its two last moves.
+  if [ ! -e "$app" ] && [ -d "$site/app.replaced" ]; then
+    mv "$site/app.replaced" "$app"
+  fi
+  [ -d "$app" ] || fail "the app's folder doesn't exist"
+  cd "$app"
 }
 
 check() {
@@ -196,9 +269,11 @@ check() {
   echo "Code: $(git log -1 --format='%h, %cs'). $(git rev-list --count HEAD..origin/main) commits behind main ($(git rev-parse --short=7 origin/main))"
   echo "Open: $([ -f storage/framework/down ] && echo no || echo yes)"
   echo "PHP for commands: $(php -r 'echo PHP_VERSION;'). The website's own is in Hostinger"
-  echo "Database: $(sql 'select version()'), $(missing_migrations | wc -l | tr -d ' ') changes to make"
-  echo "Records: $(count_records | awk '{ printf "%s%s %s", separator, $2, $1 == "users" ? "accounts" : $1; separator = ", " }')"
-  echo "  $(sql "select count(*) from users where email <> convert(email using ascii)") with an address that can't get a code"
+  if database_answers; then
+    echo "Database: $(sql 'select version()'), $(missing_migrations | wc -l | tr -d ' ') changes to make"
+    echo "Records: $(count_records | awk '{ printf "%s%s %s", separator, $2, $1 == "users" ? "accounts" : $1; separator = ", " }')"
+    echo "  $(sql "select count(*) from users where email <> convert(email using ascii)") with an address that can't get a code"
+  fi
   echo "Size: $(du -sh "$app" | cut -f1). Free: $(df -Ph "$HOME" | awk 'NR == 2 { print $4 }'), which may not be this account's limit"
   echo "Backups: $(list_backups update | wc -l | tr -d ' ')"
 
@@ -217,13 +292,13 @@ check() {
 update() {
   start
   git fetch --quiet origin main
+  use_database_of "$app"
   local found
   found=$(problems)
   if [ -n "$found" ]; then
     sed 's/^/  - /' <<< "$found" >&2
     fail "solve these first"
   fi
-  use_database_of "$app"
 
   echo "--- close"
   state=closed
@@ -232,6 +307,7 @@ update() {
 
   echo "--- backup"
   make_backup update
+  echo "$backup" > "$unfinished"
 
   state=changed
   echo "--- git pull"
@@ -246,19 +322,19 @@ update() {
   php artisan package:discover
 
   echo "--- migrate"
-  php artisan migrate --force
+  php artisan migrate --force > "$logs/migrate.log" 2>&1 \
+    || fail "a database change failed. Details on the server, in turnlog-backups/migrate.log"
+  cat "$logs/migrate.log"
 
   echo "--- count"
-  if ! count_records | diff "$backup/counts" - >&2; then
-    fail "the number of records changed (< before, > after)"
-  fi
+  compare_records "$backup"
 
   echo "--- optimize"
   php artisan optimize
 
   echo "--- open"
   php artisan up
-  state=done
+  rm "$unfinished"
   delete_old_backups update
   echo "Updated to $(git rev-parse --short=7 HEAD). Backup: $(basename "$backup")"
 }
@@ -266,8 +342,13 @@ update() {
 back() {
   start
   rm -rf "$site/app.replaced" "$site/app.restoring"
+
   local from
-  from=$(list_backups update | tail -n 1)
+  if [ -s "$unfinished" ]; then
+    from=$(cat "$unfinished")
+  else
+    from=$(list_backups update | tail -n 1)
+  fi
   [ -n "$from" ] || fail "there is no backup"
   check_backup "$from"
 
@@ -275,34 +356,46 @@ back() {
   mkdir "$site/app.restoring"
   tar -xpzf "$from/app.tar.gz" -C "$site/app.restoring" --strip-components=1
   use_database_of "$site/app.restoring"
+  database_answers || fail "the database refuses the settings of the backup"
 
   echo "--- close"
-  state=changed
-  # A failed update has already closed it, and may have left an app that can't run this.
-  [ -f storage/framework/down ] || php artisan down --retry=60
+  if [ -e "$unfinished" ]; then
+    state=changed
+  elif [ ! -f storage/framework/down ]; then
+    state=closed
+    php artisan down --retry=60 > /dev/null 2>&1 || echo "The app that is there doesn't work, so it can't be closed"
+  fi
   sleep 2
 
   echo "--- backup of what is there now"
   make_backup back
+  echo "$from" > "$unfinished"
 
+  state=changed
   echo "--- database"
   {
     echo "set foreign_key_checks = 0;"
     sql "select concat('drop table \`', table_name, '\`;') from information_schema.tables where table_schema = database()"
-  } | "$(database_tool mariadb mysql)" --defaults-extra-file="$login" "$database"
-  gzip -dc "$from/database.sql.gz" | "$(database_tool mariadb mysql)" --defaults-extra-file="$login" "$database"
-  count_records | diff "$from/counts" - >&2 || fail "the number of records isn't that of the backup"
+  } | "$(database_tool mariadb mysql)" --defaults-extra-file="$login" "$database" 2> "$logs/restore.log" \
+    || fail "the database couldn't be emptied. Details on the server, in turnlog-backups/restore.log"
+  gzip -dc "$from/database.sql.gz" | "$(database_tool mariadb mysql)" --defaults-extra-file="$login" "$database" 2> "$logs/restore.log" \
+    || fail "the database couldn't be put back. Details on the server, in turnlog-backups/restore.log"
 
   echo "--- app"
   mkdir -p "$site/app.restoring/storage/logs"
-  cp -a "$app/storage/logs/." "$site/app.restoring/storage/logs/"
+  if [ -d "$app/storage/logs" ]; then
+    cp -a "$app/storage/logs/." "$site/app.restoring/storage/logs/"
+  fi
   mv "$app" "$site/app.replaced"
   mv "$site/app.restoring" "$app"
   cd "$app"
 
+  echo "--- count"
+  compare_records "$from"
+
   echo "--- open"
   php artisan up
-  state=done
+  rm "$unfinished"
   rm -rf "$site/app.replaced"
   delete_old_backups back
   echo "Back to $(git rev-parse --short=7 HEAD), with the backup $(basename "$from")"

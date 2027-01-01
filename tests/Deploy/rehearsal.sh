@@ -172,6 +172,13 @@ runs_old() { [ "$(git -C "$app" rev-parse --short=7 HEAD)" = $old_code ]; }
 runs_new() { [ "$(git -C "$app" rev-parse HEAD)" = "$(git -C /srv/origin.git rev-parse main)" ]; }
 same_records() { dump | cmp - /srv/before.sql; }
 same_files() { diff -r --exclude=.git --exclude=logs --exclude=framework "$app" /srv/app; }
+break_dump() {
+  dump_tool=$(readlink -f /usr/bin/mariadb-dump)
+  mv "$dump_tool" /tmp/dump-tool
+  printf '#!/bin/sh\nexit 1\n' > "$dump_tool"
+  chmod +x "$dump_tool"
+}
+repair_dump() { mv /tmp/dump-tool "$dump_tool"; }
 has_no_leftovers() { [ -z "$(ls -d "$site"/app.* 2> /dev/null)" ]; }
 backup_count() { [ "$(find "$backups" -mindepth 1 -maxdepth 1 -type d -name "*-$1" | wc -l)" = "$2" ]; }
 is_private() { [ -z "$(find "$backups" -type d -perm /077)" ]; }
@@ -335,8 +342,8 @@ a_changed_file_is_refused() {
   run
   expect "refuses" refused
   expect "names it" says composer.lock
-  expect "still runs the old code" runs_old
-  expect "has the same records" same_records
+  git -C "$app" checkout --quiet composer.lock
+  untouched_and_open
 }
 
 a_full_disk_stops_before_any_change() {
@@ -354,6 +361,180 @@ a_database_change_that_stops_halfway() {
   expect "says how to go back" says "./deploy.sh back"
   closed
   works_again_as_before
+}
+
+lose_a_record() {
+  push_migration 'Illuminate\Support\Facades\DB::table("wishlist_items")->limit(1)->delete();'
+  run
+  expect "fails" refused
+}
+
+a_second_update_after_a_failed_one_is_refused() {
+  lose_a_record
+  run check
+  expect "check refuses too" refused
+  expect "check says how to go back" says "./deploy.sh back"
+  run
+  expect "refuses" refused
+  expect "says how to go back" says "./deploy.sh back"
+  expect "made no second backup" backup_count update 1
+  closed
+  works_again_as_before
+  run
+  expect "can't be tricked by the old failure" says "the number of records changed"
+}
+
+a_second_update_never_opens_a_failed_one() {
+  lose_a_record
+  break_dump
+  run
+  repair_dump
+  expect "refuses" refused
+  closed
+  works_again_as_before
+}
+
+an_unfinished_backup_never_blocks_the_way_back() {
+  run
+  expect "updates" succeeded
+  break_dump
+  run
+  repair_dump
+  expect "fails" refused
+  expect "is open" answers 401 /api/v1/profile
+  expect "leaves no part of a backup" backup_count update 1
+  works_again_as_before
+}
+
+a_lost_picture_keeps_it_closed() {
+  push_migration 'unlink(storage_path("app/private/profile-pictures/1/a.jpg"));'
+  run
+  expect "fails" refused
+  expect "names what is missing" says pictures
+  closed
+  works_again_as_before
+}
+
+a_lost_play_keeps_it_closed() {
+  run
+  expect "updates" succeeded
+  sql "insert into plays (collection_item_id, idempotency_key, played_at) select id, uuid(), now() from collection_items limit 5"
+  push_migration 'Illuminate\Support\Facades\DB::table("plays")->limit(1)->delete();'
+  run
+  expect "fails" refused
+  expect "names what is missing" says plays
+  closed
+  run back <<< "go back"
+  expect "goes back" succeeded
+  expect "has every play" test "$(sql 'select count(*) from plays')" = 5
+}
+
+a_new_file_that_is_in_the_way_is_refused() {
+  echo mine > "$app/phpunit.mariadb.xml"
+  run check
+  expect "check names it" says phpunit.mariadb.xml
+  run
+  expect "refuses" refused
+  expect "keeps it" grep -q mine "$app/phpunit.mariadb.xml"
+  rm "$app/phpunit.mariadb.xml"
+  untouched_and_open
+}
+
+settings_for_another_database_are_refused() {
+  local change
+  for change in '/^DB_CONNECTION/d' 's/^DB_CONNECTION=.*/DB_CONNECTION=sqlite/' '$a DB_URL=mysql://else:where@example.com/other'; do
+    cp /srv/app/.env "$app/.env"
+    sed -i "$change" "$app/.env"
+    run check
+    expect "check refuses $change" refused
+    expect "names the setting" says DB_
+    run
+    expect "refuses $change" refused
+    expect "made no backup" test ! -e "$backups"
+  done
+  cp -p /srv/app/.env "$app/.env"
+  untouched_and_open
+}
+
+settings_of_the_database_are_never_shown() {
+  local name
+  for name in DB_PASSWORD DB_DATABASE DB_USERNAME; do
+    cp /srv/app/.env "$app/.env"
+    sed -i -e "s/^$name=.*/$name=/" -e 's/^DISCOGS_TOKEN=.*/DISCOGS_TOKEN=/' "$app/.env"
+    run check
+    expect "refuses without $name" refused
+    expect "names $name" says "$name is missing"
+    expect "names the others too" says "DISCOGS_TOKEN is missing"
+    expect "doesn't show the login" says_not "'turnlog'"
+  done
+  cp /srv/app/.env "$app/.env"
+  sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=secret-wrong/' "$app/.env"
+  run check
+  expect "refuses a wrong password" refused
+  expect "says so" says "the database refuses"
+  expect "doesn't show the login" says_not "'turnlog'"
+  expect "shows no secret" says_no_secret
+}
+
+a_failed_database_change_shows_no_record() {
+  push_migration 'Illuminate\Support\Facades\DB::table("nothing")->insert(["email" => "someone@example.com"]);'
+  run
+  expect "fails" refused
+  expect "shows no secret" says_no_secret
+  expect "says where the details are" says migrate.log
+  expect "has the details there" grep -q someone@example.com "$backups/migrate.log"
+  expect "keeps them private" is_private
+}
+
+back_on_a_full_disk_leaves_a_working_api_open() {
+  run
+  expect "updates" succeeded
+  break_dump
+  run back <<< "go back"
+  repair_dump
+  expect "refuses" refused
+  expect "is open" answers 401 /api/v1/profile
+  expect "still runs the new code" runs_new
+  works_again_as_before
+}
+
+back_that_stops_while_it_restores() {
+  run
+  expect "updates" succeeded
+  # Answers questions, and fails when it gets a whole backup.
+  client=$(readlink -f /usr/bin/mariadb)
+  mv "$client" /tmp/client
+  printf '#!/bin/bash\n[[ "$*" == *--execute* ]] && exec /tmp/client "$@"\nhead -c 3000 | /tmp/client "$@"\nexit 1\n' > "$client"
+  chmod +x "$client"
+  run back <<< "go back"
+  mv /tmp/client "$client"
+  expect "fails" refused
+  closed
+  run
+  expect "refuses an update" refused
+  works_again_as_before
+}
+
+back_from_an_app_that_does_not_work() {
+  run
+  expect "updates" succeeded
+  echo '<?php broken(' > "$app/bootstrap/app.php"
+  works_again_as_before
+}
+
+a_lost_connection_during_the_backup_opens_it_again() {
+  # Too much is written to a reader that has gone.
+  (cd "$HOME" && bash -s -- update < /work/update-production.sh 2>&1 | head -n 1 > /dev/null) || true
+  for _ in $(seq 100); do flock -n "$HOME/.turnlog-update.lock" true && break; sleep 0.2; done
+  untouched_and_open
+}
+
+a_missing_lock_tool_is_named() {
+  mv /usr/bin/flock /tmp/flock
+  run check
+  mv /tmp/flock /usr/bin/flock
+  expect "refuses" refused
+  expect "names it" says "needs flock"
 }
 
 a_lost_record_keeps_it_closed() {
@@ -389,7 +570,7 @@ only_three_backups_are_kept() {
   run
   expect "succeeds" succeeded
   expect "keeps three" backup_count update 3
-  expect "keeps the newest" bash -c "[ -s $backups/\$(ls $backups | tail -1)/database.sql.gz ]"
+  expect "keeps the newest" bash -c "[ -s $backups/\$(ls $backups | grep update\$ | tail -1)/database.sql.gz ]"
 }
 
 start_database
@@ -397,6 +578,12 @@ build_server
 for name in check_reads_and_changes_nothing check_names_the_settings_that_are_missing update_keeps_every_record \
   back_after_a_good_update back_needs_the_right_answer back_needs_a_backup back_refuses_a_broken_backup settings_of_qa_are_refused \
   settings_that_cannot_be_read_are_refused back_after_an_interrupted_back a_missing_tool_is_refused \
+  a_second_update_after_a_failed_one_is_refused a_second_update_never_opens_a_failed_one \
+  an_unfinished_backup_never_blocks_the_way_back a_lost_picture_keeps_it_closed a_lost_play_keeps_it_closed \
+  a_new_file_that_is_in_the_way_is_refused settings_for_another_database_are_refused \
+  settings_of_the_database_are_never_shown a_failed_database_change_shows_no_record \
+  back_on_a_full_disk_leaves_a_working_api_open back_from_an_app_that_does_not_work back_that_stops_while_it_restores \
+  a_lost_connection_during_the_backup_opens_it_again a_missing_lock_tool_is_named \
   a_changed_file_is_refused a_full_disk_stops_before_any_change a_database_change_that_stops_halfway a_lost_record_keeps_it_closed \
   packages_that_fail two_at_once_are_refused only_three_backups_are_kept; do
   rehearse $name
