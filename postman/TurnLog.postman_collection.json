@@ -1390,6 +1390,43 @@
             ]
         },
         {
+            "name": "Suggestions",
+            "item": [
+                {
+                    "name": "What to Play",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                                    "const json = pm.response.json();",
+                                    "pm.test('Has up to 5 suggestions', () => pm.expect(json.data.suggestions.length).to.be.at.most(5));",
+                                    "pm.test('Says whether there are more', () => pm.expect(json.data.has_more).to.be.a('boolean'));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mood\": \"relax\",\n    \"weather\": \"rain\",\n    \"season\": \"winter\",\n    \"local_date\": \"2026-12-30\",\n    \"local_time\": \"20:30\",\n    \"exclude_item_ids\": []\n}",
+                            "options": { "raw": { "language": "json" } }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/suggestions",
+                            "host": ["{{base_url}}"],
+                            "path": ["suggestions"]
+                        },
+                        "description": "Suggests up to 5 records from the collection, best first, each with its reasons. It saves nothing.\n\nEvery field is optional:\n- `mood`: relax, focus, dance or dinner\n- `weather`: clear, cloudy, rain, storm or snow\n- `season`: spring, summer, autumn or winter\n- `local_date` and `local_time`, in 24 hours\n- `exclude_item_ids`: up to 1,000 records not to suggest. Send the ones already shown to get 5 more\n\n`has_more` says whether there are others. The README lists the reason codes."
+                    }
+                }
+            ]
+        },
+        {
             "name": "Wishlist",
             "item": [
                 {
