@@ -24,6 +24,7 @@ The API stores each account's collection and wishlist, signs people in and makes
 - **Export:** the whole collection as a CSV file, protected against spreadsheet formulas
 - **Stats:** totals, decades and genres, ready to show
 - **Highlights:** a weekly pick, memories and monthly recaps, chosen once so that every device shows the same
+- **What to play:** five records that suit the mood, the weather and the time of day, each with its reasons
 - **Profile picture:** kept as a small square copy without the photo's place or camera details, and opened only by its owner
 - **Account deletion:** removes the account, its picture and its personal data, and revokes Sign in with Apple
 - **One error format:** stable codes that an app can translate
@@ -118,6 +119,7 @@ Every path starts with `/api/v1`. Send `Accept: application/json` and, where a t
 | DELETE | `/collection/items/{item}` | Removes a record and its plays | Yes |
 | POST | `/collection/items/{item}/plays` | Saves that the record is being played now | Yes |
 | DELETE | `/collection/items/{item}/plays/{play}` | Removes one play | Yes |
+| POST | `/suggestions` | Suggests what to play from the collection | Yes |
 | GET | `/wishlist` | The wishlist | Yes |
 | POST | `/wishlist/items` | Adds a release, or moves it from the collection | Yes |
 | DELETE | `/wishlist/items/{item}` | Removes a record | Yes |
@@ -134,6 +136,34 @@ Every path starts with `/api/v1`. Send `Accept: application/json` and, where a t
 - `recently_added`: the four newest records
 
 Saving a play needs an `idempotency_key`, a UUID that the app makes for each play. Sending the same key again for the same record returns the first play with 200 instead of 201, so an app can safely try again. The answer has the play's `id`, `played_at` and `duration_seconds`: the total of the album's track lengths, or `null` when any of them is missing or unclear.
+
+`/suggestions` accepts these fields, all optional. Nothing is guessed when one is missing, and nothing is saved:
+
+| Field | Values |
+|---|---|
+| `mood` | `relax`, `focus`, `dance` or `dinner` |
+| `weather` | `clear`, `cloudy`, `rain`, `storm` or `snow`. The app chooses the nearest |
+| `season` | `spring`, `summer`, `autumn` or `winter`, where the collector is |
+| `local_date`, `local_time` | `2026-12-30` and `20:30`, always in 24 hours |
+| `exclude_item_ids` | Up to 1,000 records not to suggest |
+
+It returns up to five `suggestions`, best first, and `has_more`. The mood counts most, then how long ago a record was played, then the weather and time, and last the season and day. The fifth is a surprise. Christmas records come only in December. The styles that suit each moment are in `config/suggestions.php`.
+
+Each suggestion has its `item` and its `reasons`, most important first. The list can be empty. An app should ignore a code it doesn't know:
+
+| Code | Also has |
+|---|---|
+| `mood` | `mood`, `sound` |
+| `no_plays_logged` | `added_at` |
+| `not_played_since` | `played_at`, at least 30 days ago |
+| `weather_and_time` | `weather`, `time_of_day`, `sound` |
+| `weather` | `weather`, `sound` |
+| `time_of_day` | `time_of_day`, `sound` |
+| `season` | `season`, `sound` |
+| `christmas` | |
+| `day_of_week` | `day`, `sound` |
+
+`sound` is the Discogs style, or genre, behind the reason.
 
 The [Postman collection](postman/TurnLog.postman_collection.json) has these requests ready to run. Use it with the [local environment](postman/TurnLog-Local.postman_environment.json).
 

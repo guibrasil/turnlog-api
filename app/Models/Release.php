@@ -31,6 +31,17 @@ class Release extends Model
     /** @use HasFactory<ReleaseFactory> */
     use HasFactory;
 
+    /** What Discogs, or this API, writes when there is no single artist. */
+    private const array NOT_AN_ARTIST = ['', 'various', 'various artists', 'unknown artist'];
+
+    /** Null when the record isn't by one artist, so that two compilations don't count as the same one. */
+    public function artistForComparing(): ?string
+    {
+        $artist = mb_strtolower(trim($this->artist));
+
+        return in_array($artist, self::NOT_AN_ARTIST, true) ? null : $artist;
+    }
+
     /** @return Attribute<string, string> */
     protected function artist(): Attribute
     {

@@ -2,11 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Models\Collection;
+use App\Models\CollectionItem;
 use App\Models\EmailCode;
+use App\Models\Play;
+use App\Models\Release;
 use App\Services\ProfilePictureStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -55,4 +61,58 @@ function verifyCode(#[SensitiveParameter] string $code = '012345', array $change
         'device_name' => 'iPhone',
         ...$changes,
     ]);
+}
+
+/**
+ * A record that can be suggested.
+ *
+ * @param  array<string, mixed>  $release
+ * @param  list<string>  $plays  When it was played.
+ */
+function suggestible(Collection $collection, array $release = [], array $plays = []): CollectionItem
+{
+    $item = CollectionItem::factory()->for($collection)->for(Release::factory()->state($release))->create();
+
+    foreach ($plays as $playedAt) {
+        Play::factory()->for($item)->create(['played_at' => $playedAt]);
+    }
+
+    return $item;
+}
+
+/**
+ * @param  array<string, mixed>  $moment
+ * @return array{suggestions: list<array<string, mixed>>, has_more: bool}
+ */
+function suggestions(array $moment = []): array
+{
+    return test()->postJson('/api/v1/suggestions', $moment)->assertOk()->json('data');
+}
+
+/**
+ * @param  array<string, mixed>  $moment
+ * @return list<int> The ids of the records, best first.
+ */
+function suggestedIds(array $moment = []): array
+{
+    return array_column(array_column(suggestions($moment)['suggestions'], 'item'), 'id');
+}
+
+/**
+ * @param  array<string, mixed>  $moment
+ * @return list<array<string, string>>
+ */
+function reasonsFor(CollectionItem $item, array $moment = []): array
+{
+    return array_column(
+        array_map(fn (array $suggestion): array => [$suggestion['item']['id'], $suggestion['reasons']], suggestions($moment)['suggestions']),
+        1,
+        0,
+    )[$item->id];
+}
+
+/** Makes suggestions repeatable: the same seed always gives the same luck. */
+function useLuck(int $seed): void
+{
+    app()->instance(Randomizer::class, new Randomizer(new Mt19937($seed)));
 }
