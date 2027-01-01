@@ -35,7 +35,7 @@ The API stores each account's collection and wishlist, signs people in and makes
 |---|---|
 | Language and framework | PHP 8.3, Laravel 13 |
 | Authentication | Laravel Sanctum tokens; `firebase/php-jwt` checks Apple and Google tokens |
-| Database | SQLite for development and tests, MySQL on the servers |
+| Database | SQLite for development, MariaDB on the servers, and both for the tests |
 | Album data | Discogs API, with replies cached for one hour |
 | Tests and style | Pest and Laravel Pint |
 | CI | GitHub Actions, on every pull request and on `main` |
@@ -249,7 +249,39 @@ php artisan test
 ./vendor/bin/pint --test
 ```
 
-Tests use SQLite in memory. CI runs both commands on every pull request.
+These use SQLite in memory and take seconds. One more command runs every test on the servers' version of MariaDB:
+
+```bash
+composer test:mariadb
+```
+
+It also checks that requests arriving at the same moment never lose or repeat anything, and never fail. Each pair runs in every order, in separate processes. It takes about three minutes, in a container that is deleted at the end.
+
+It needs Docker. On a Mac, [Colima](https://github.com/abiosoft/colima) is enough:
+
+```bash
+brew install colima docker
+```
+
+```bash
+colima start
+```
+
+To run only some of the tests, add what Pest accepts after `--`:
+
+```bash
+composer test:mariadb -- --filter="Got it"
+```
+
+To measure search and suggestions with 1,000, 5,000 and 20,000 invented records:
+
+```bash
+composer test:mariadb -- tests/Speed
+```
+
+CI runs everything except the measurements, on every pull request and on `main`.
+
+`colima stop` ends Docker. To remove it all, run `colima delete --data`, then `brew uninstall colima docker lima`.
 
 ## Deployment
 

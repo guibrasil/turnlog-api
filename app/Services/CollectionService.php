@@ -11,7 +11,6 @@ use App\Models\CollectionItem;
 use App\Models\User;
 use App\Models\WishlistItem;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\DB;
 
 class CollectionService
 {
@@ -19,6 +18,7 @@ class CollectionService
         private readonly ReleaseService $releases,
         private readonly LibraryQuery $library,
         private readonly WishlistService $wishlists,
+        private readonly CollectionChanges $changes,
     ) {}
 
     public function collectionOf(User $user): Collection
@@ -42,8 +42,6 @@ class CollectionService
     /**
      * Also takes the album off the wishlist. Returns the existing item when the
      * album is already in the collection.
-     *
-     * The wishlist item is locked first, for the reason given in LibraryMoveService.
      */
     public function addRelease(User $user, int $discogsId): CollectionItem
     {
@@ -51,7 +49,7 @@ class CollectionService
         $collection = $this->collectionOf($user);
         $wishlist = $this->wishlists->wishlistOf($user);
 
-        return DB::transaction(function () use ($release, $collection, $wishlist): CollectionItem {
+        return $this->changes->oneAtATime($collection, function () use ($release, $collection, $wishlist): CollectionItem {
             /** @var ?WishlistItem $wishlistItem */
             $wishlistItem = $wishlist->items()->where('release_id', $release->id)->lockForUpdate()->first();
 
@@ -64,8 +62,8 @@ class CollectionService
     /**
      * Remembers the wishlist date, so that an undo can restore it, and whether a move
      * created the collection item, so that an undo knows if it can delete it. An
-     * ordinary add is not a move. Call this in a transaction that has locked the
-     * wishlist item.
+     * ordinary add is not a move. Call this inside CollectionChanges, with the wishlist
+     * item locked.
      */
     public function takeFromWishlist(
         Collection $collection,
@@ -84,9 +82,8 @@ class CollectionService
 
     public function removeItem(User $user, int $itemId): void
     {
-        CollectionItem::whereHas(
-            'collection',
-            fn ($q) => $q->where('user_id', $user->id),
-        )->findOrFail($itemId)->delete();
+        $collection = $user->collection()->firstOrFail();
+
+        $this->changes->oneAtATime($collection, fn () => $collection->items()->findOrFail($itemId)->delete());
     }
 }

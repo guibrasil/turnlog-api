@@ -156,14 +156,14 @@ describe('trying again later', function (): void {
     });
 
     it('goes on after one that fails', function (): void {
-        ($this->wait)('unreadable');
+        $unreadable = ($this->wait)('unreadable');
         DB::table('apple_revocations')->update(['refresh_token' => 'saved with another app key']);
-        array_map($this->wait, ['refused', 'accepted']);
+        [$refused] = array_map($this->wait, ['refused', 'accepted']);
         $this->reply = fn (Request $request) => Http::response('', $request['token'] === 'refused' ? 503 : 200);
 
         $this->artisan('apple:revoke-pending')->expectsOutput('Revoked: 1. Waiting: 2. Given up: 0.')->assertSuccessful();
 
-        expect(AppleRevocation::pluck('id')->all())->toBe([1, 2]);
+        expect(AppleRevocation::pluck('id')->all())->toBe([$unreadable->id, $refused->id]);
     });
 
     it('gives up after 30 days, and says so in the log', function (): void {

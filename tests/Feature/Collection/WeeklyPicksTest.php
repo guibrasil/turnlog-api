@@ -81,7 +81,7 @@ it('writes nothing when every week has its pick', function (): void {
     weekly_picks();
 
     expect(array_filter(
-        array_column(DB::getQueryLog(), 'query'),
+        queriesRun(),
         fn (string $sql): bool => ! str_starts_with($sql, 'select'),
     ))->toBe([]);
 });

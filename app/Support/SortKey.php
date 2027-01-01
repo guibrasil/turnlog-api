@@ -7,8 +7,10 @@ namespace App\Support;
 use Illuminate\Support\Str;
 
 /**
- * Turns a name into plain lower case Latin text, so every database sorts it
- * the same way. A name that can't be written in Latin letters gives an empty key.
+ * Turns a name into plain lower case Latin text, so every database sorts its
+ * spaces, digits and letters the same way. Only the order of symbols among
+ * themselves can differ. A name that can't be written in Latin letters gives an
+ * empty key.
  */
 final class SortKey
 {

@@ -9,21 +9,18 @@ use App\Models\Release;
 use App\Models\User;
 use App\Models\WishlistItem;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Moves albums between a collector's two lists. A repeated move returns the
  * item that the first one created, so the apps can safely try again.
- *
- * Each transaction starts by locking the item it moves. Reading anything before
- * that would let MySQL hide what a simultaneous move has just saved.
  */
 class LibraryMoveService
 {
     public function __construct(
         private readonly CollectionService $collections,
         private readonly WishlistService $wishlists,
+        private readonly CollectionChanges $changes,
     ) {}
 
     /**
@@ -38,7 +35,7 @@ class LibraryMoveService
         $wishlist = $this->wishlists->wishlistOf($user);
         $releaseId = $this->releaseId($discogsId);
 
-        return DB::transaction(function () use ($collection, $wishlist, $wishlistItemId, $releaseId): CollectionItem {
+        return $this->changes->oneAtATime($collection, function () use ($collection, $wishlist, $wishlistItemId, $releaseId): CollectionItem {
             /** @var ?WishlistItem $wishlistItem */
             $wishlistItem = $wishlist->items()->lockForUpdate()->find($wishlistItemId);
 
@@ -64,7 +61,7 @@ class LibraryMoveService
         $wishlist = $this->wishlists->wishlistOf($user);
         $releaseId = $discogsId === null ? null : $this->releaseId($discogsId);
 
-        return DB::transaction(function () use (
+        return $this->changes->oneAtATime($collection, function () use (
             $collection,
             $wishlist,
             $collectionItemId,

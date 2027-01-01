@@ -26,9 +26,8 @@ class ProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $user->loadCount(['collectionItems', 'wishlistItems']);
 
-        return new ProfileResource($user);
+        return new ProfileResource($this->profileService->withCounts($user));
     }
 
     public function update(UpdateProfileRequest $request): ProfileResource
@@ -37,9 +36,8 @@ class ProfileController extends Controller
         $user = $request->user();
 
         $updated = $this->profileService->rename($user, $request->validated('name'));
-        $updated->loadCount(['collectionItems', 'wishlistItems']);
 
-        return new ProfileResource($updated);
+        return new ProfileResource($this->profileService->withCounts($updated));
     }
 
     public function destroy(Request $request): Response

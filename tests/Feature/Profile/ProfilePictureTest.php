@@ -7,7 +7,6 @@ use App\Models\CollectionItem;
 use App\Models\User;
 use App\Services\ProfilePictureStore;
 use Illuminate\Contracts\Filesystem\Filesystem;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -31,7 +30,9 @@ function pictureDisk(): Filesystem
 /** Makes the database refuse every change to an account, with an error that names the new values. */
 function stopChangesToUsers(): void
 {
-    DB::statement("CREATE TRIGGER stop_changes BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'stopped'); END");
+    User::updating(function (User $user): void {
+        $user->forceFill(['email' => null]);
+    });
 }
 
 /** As when the server doesn't allow it. Everything else on the disk still works. */
@@ -305,7 +306,7 @@ describe('DELETE /profile/picture', function (): void {
         stopChangesToUsers();
         $this->deleteJson(PICTURE_URL)->assertServerError();
         $this->getJson($address)->assertNotFound();
-        DB::statement('DROP TRIGGER stop_changes');
+        User::flushEventListeners();
 
         $this->deleteJson(PICTURE_URL)->assertOk()->assertJsonPath('data.picture_url', null);
     });

@@ -19,9 +19,9 @@ class PlayService
      * key was already used for this record, so the apps can safely try again.
      *
      * Locking the record makes a repeated request wait, and stops the record from
-     * being removed just as its play is saved. It comes first, because reading
-     * anything before it would let MySQL hide the play that a simultaneous request
-     * has just saved.
+     * being removed just as its play is saved. It comes first, because some
+     * databases would hide the play that a simultaneous request has just saved, if
+     * anything was read before it.
      *
      * @throws ModelNotFoundException
      */

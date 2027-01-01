@@ -205,6 +205,41 @@ it('ignores accents and capitals in a search', function (string $list, string $s
     expect(titlesFound($list, $search))->toBe(['Début', 'DÉBUT LIVE']);
 })->with('lists')->with(['bjork', 'björk', 'BJÖRK', "bjo\u{0308}rk", 'debut björk', 'DÉBUT']);
 
+it('finds letters that are more than an accent', function (string $list, string $search, string $artist): void {
+    foreach (['Łąki Łan', 'Die Ärzte', 'Großstadtgeflüster', 'Røyksopp', 'Sigur Rós', 'Mötley Crüe'] as $saved) {
+        saveToList($list, $this->user, ['artist' => $saved, 'title' => $saved]);
+    }
+
+    expect(titlesFound($list, $search))->toBe([$artist]);
+})->with('lists')->with([
+    ['Łąki', 'Łąki Łan'], ['ŁĄKI', 'Łąki Łan'], ['laki lan', 'Łąki Łan'],
+    ['ärzte', 'Die Ärzte'], ['ARZTE', 'Die Ärzte'],
+    ['großstadt', 'Großstadtgeflüster'], ['GROSSSTADT', 'Großstadtgeflüster'],
+    ['RØYK', 'Røyksopp'], ['royksopp', 'Røyksopp'],
+    ['SIGUR RÓS', 'Sigur Rós'], ['motley crue', 'Mötley Crüe'],
+]);
+
+it('finds an accent in the artist and in the title', function (string $list, string $search): void {
+    saveToList($list, $this->user, ['artist' => 'Björk', 'title' => 'Artist']);
+    saveToList($list, $this->user, ['artist' => 'BJORK', 'title' => 'Artist in capitals']);
+    saveToList($list, $this->user, ['artist' => 'Someone', 'title' => 'The Björk Songbook']);
+    saveToList($list, $this->user, ['artist' => "Bjo\u{0308}rk", 'title' => 'Two characters']);
+
+    expect(titlesFound($list, $search))->toContain('Artist', 'The Björk Songbook', 'Two characters');
+})->with('lists')->with(['BJÖRK', 'björk', 'bjork', "BJO\u{0308}RK"]);
+
+it('sorts unusual names the same on every database', function (string $list): void {
+    $sorted = [
+        'A Ha', 'A-ha', 'AC DC', 'AC/DC', 'ACDC', 'Aha', 'N Dour', "N'Dour", 'Ndo', 'NDour', 'O.A.R.', 'Oasis', 'Ólafur',
+        '坂本龍一', '!!!', '10cc', '2Pac',
+    ];
+    foreach (array_reverse($sorted) as $title) {
+        saveToList($list, $this->user, ['artist' => 'Someone', 'title' => $title]);
+    }
+
+    expect($this->getJson("/api/v1/{$list}?sort=title")->assertOk()->json('data.*.release.title'))->toBe($sorted);
+})->with('lists');
+
 it('finds names the way they are typed', function (string $list, string $search, string $title): void {
     saveToList($list, $this->user, ['artist' => 'The Clash', 'title' => 'Sandinista!']);
     saveToList($list, $this->user, ['artist' => '坂本龍一', 'title' => '千のナイフ']);

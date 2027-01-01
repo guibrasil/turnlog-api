@@ -279,7 +279,7 @@ it('needs the same number of queries for any size, and never reads the full Disc
         highlights();
         DB::disableQueryLog();
 
-        return array_column(DB::getQueryLog(), 'query');
+        return queriesRun();
     };
     shelve($this->user, '2026-01-10 12:00:00');
     shelve($this->user, '2026-11-15 12:00:00');

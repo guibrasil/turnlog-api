@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Validator;
 final class EmailAddress
 {
     /**
-     * Only plain ASCII addresses are accepted. MySQL can treat "é" and "e" as
+     * Only plain ASCII addresses are accepted. MariaDB treats "é" and "e" as
      * equal, so a lookalike address could otherwise open someone else's account.
      */
     public const array RULES = ['bail', 'required', 'string', 'max:255', 'email:filter'];

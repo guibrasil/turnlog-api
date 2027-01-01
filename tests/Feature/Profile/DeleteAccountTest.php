@@ -114,7 +114,7 @@ it('deletes nothing when a step fails', function (): void {
     $token = $user->createToken('iPhone')->plainTextToken;
     $before = rowsInEveryTable();
     DB::listen(function (QueryExecuted $query): void {
-        if (str_starts_with($query->sql, 'delete from "users"')) {
+        if (str_starts_with(plainSql($query->sql), 'delete from "users"')) {
             throw new RuntimeException('The database stopped.');
         }
     });

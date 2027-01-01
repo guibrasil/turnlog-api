@@ -34,3 +34,29 @@ jobs:
           APP_KEY: base64:2fl+Ikyw9e5FmJUMm3JpZbxcHRHIFVVTYWqZFTi7bfA=
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
+
+  # The servers' database. The other job is the quick one, with SQLite.
+  test-mariadb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo, pdo_mysql, dom, fileinfo, bcmath, intl, gd, exif, opcache
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Create .env
+        run: cp .env.example .env
+
+      - name: Run tests
+        run: composer test:mariadb
+        env:
+          APP_KEY: base64:2fl+Ikyw9e5FmJUMm3JpZbxcHRHIFVVTYWqZFTi7bfA=

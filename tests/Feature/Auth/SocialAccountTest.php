@@ -7,7 +7,6 @@ use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\SocialAccount;
 use App\Models\User;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\FakeIdentityProvider;
 
@@ -143,11 +142,10 @@ it('opens one account when two first sign-ins arrive together', function (): voi
 });
 
 it('saves nothing when signing in fails halfway', function (): void {
-    Schema::rename('personal_access_tokens', 'moved_tokens');
+    refuseNewTokens();
 
     signInWithFake()->assertInternalServerError();
 
-    Schema::rename('moved_tokens', 'personal_access_tokens');
     $this->assertDatabaseCount('users', 0);
     $this->assertDatabaseCount('social_accounts', 0);
 });

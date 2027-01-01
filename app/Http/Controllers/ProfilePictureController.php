@@ -8,13 +8,17 @@ use App\Http\Requests\SaveProfilePictureRequest;
 use App\Http\Resources\ProfileResource;
 use App\Models\User;
 use App\Services\ProfilePictureService;
+use App\Services\ProfileService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use SensitiveParameter;
 
 class ProfilePictureController extends Controller
 {
-    public function __construct(private readonly ProfilePictureService $pictures) {}
+    public function __construct(
+        private readonly ProfilePictureService $pictures,
+        private readonly ProfileService $profiles,
+    ) {}
 
     public function show(Request $request, #[SensitiveParameter] string $version): Response
     {
@@ -48,6 +52,6 @@ class ProfilePictureController extends Controller
 
     private function profile(User $user): ProfileResource
     {
-        return new ProfileResource($user->loadCount(['collectionItems', 'wishlistItems']));
+        return new ProfileResource($this->profiles->withCounts($user));
     }
 }

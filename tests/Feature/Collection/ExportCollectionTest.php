@@ -63,7 +63,7 @@ function when_releases_are_read(int $time, Closure $action): void
 {
     $reads = 0;
     DB::listen(function (QueryExecuted $query) use ($time, $action, &$reads): void {
-        if (str_starts_with($query->sql, 'select "id", "artist"') && ++$reads === $time) {
+        if (str_starts_with(plainSql($query->sql), 'select "id", "artist"') && ++$reads === $time) {
             $action();
         }
     });
@@ -181,7 +181,7 @@ it('reads many records with few queries and never the full Discogs reply', funct
 
     $this->getJson(EXPORT_URL)->assertOk();
 
-    $queries = array_column(DB::getQueryLog(), 'query');
+    $queries = queriesRun();
     expect(count($queries))->toBeLessThanOrEqual(5)
         ->and(implode("\n", $queries))->not->toContain('"raw"')->not->toContain('"releases".*')
         ->not->toContain('select * from "releases"');

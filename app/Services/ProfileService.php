@@ -14,4 +14,13 @@ class ProfileService
 
         return $user;
     }
+
+    /** Counts each list on its own, so that it also works when the account has just been deleted. */
+    public function withCounts(User $user): User
+    {
+        return $user->forceFill([
+            'collection_items_count' => $user->collectionItems()->count(),
+            'wishlist_items_count' => $user->wishlistItems()->count(),
+        ])->syncOriginal();
+    }
 }
