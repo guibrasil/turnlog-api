@@ -2,7 +2,7 @@
     "info": {
         "_postman_id": "turnlog-api",
         "name": "TurnLog API",
-        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Set `email` to your address and send Request Email Code\n2. Set `email_code` to the code in the email and send Verify Email Code — token is captured automatically\n3. Search releases or scan a barcode — `discogs_id` is captured from the first result\n4. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n5. Use \"Got it\" and Undo to move the album between the lists\n6. Remove items as needed\n\n**Variables managed automatically:**\n- `token` — set on Verify Email Code\n- `discogs_id` — set on Search and Barcode Lookup (first result)\n- `item_id` — set on Add to Collection and Got It\n- `wishlist_item_id` — set on Add to Wishlist and Undo Got It\n- `picture_url` — set on Save My Picture\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found`, also for another collector's records |\n| 422 | `validation_failed` |\n| 422 | `code_invalid`, `code_expired`, `code_attempts_exceeded`, when a sign-in code is refused |\n| 422 | `image_not_supported`, when a picture is not a JPEG or PNG |\n| 413 | `file_too_large` |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable`, also when the reply can't be read. Has a `Retry-After` header when Discogs is limiting requests |\n| Other 5xx | `server_error` |",
+        "description": "TurnLog vinyl catalogue API.\n\n**Flow to get started:**\n1. Set `email` to your address and send Request Email Code\n2. Set `email_code` to the code in the email and send Verify Email Code — token is captured automatically\n3. Search releases or scan a barcode — `discogs_id` is captured from the first result\n4. Add to Collection or Wishlist — `item_id` / `wishlist_item_id` are captured\n5. Use \"Got it\" and Undo to move the album between the lists\n6. Remove items as needed\n\n**Variables managed automatically:**\n- `token` — set on Verify Email Code\n- `discogs_id` — set on Search and Barcode Lookup (first result)\n- `item_id` — set on Add to Collection and Got It\n- `wishlist_item_id` — set on Add to Wishlist and Undo Got It\n- `play_id` — set on Play a Record\n- `picture_url` — set on Save My Picture\n\n**Switching environments:**\nChange `base_url` to `http://localhost:8000/api/v1` for local or `https://turnlog-api.guibrasilmed.com/api/v1` for production.\n\n**Errors:**\nEvery error is `{ \"error\": { \"code\", \"message\", \"fields\" } }`. Rely on `code`, never on `message`. `fields` is filled only for `validation_failed`.\n\n| HTTP | Code |\n|---|---|\n| 401 | `unauthenticated` |\n| 403 | `forbidden` |\n| 404 | `not_found`, also for another collector's records |\n| 422 | `validation_failed` |\n| 422 | `code_invalid`, `code_expired`, `code_attempts_exceeded`, when a sign-in code is refused |\n| 422 | `image_not_supported`, when a picture is not a JPEG or PNG |\n| 413 | `file_too_large` |\n| 429 | `too_many_requests`, with a `Retry-After` header |\n| Other 4xx | `bad_request` |\n| 502 | `discogs_unavailable`, also when the reply can't be read. Has a `Retry-After` header when Discogs is limiting requests |\n| Other 5xx | `server_error` |",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "auth": {
@@ -75,6 +75,11 @@
         },
         {
             "key": "wishlist_item_id",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "play_id",
             "value": "",
             "type": "string"
         }
@@ -1300,6 +1305,65 @@
                     }
                 },
                 {
+                    "name": "Play a Record",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 201, or 200 when the key was already used', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                                    "const json = pm.response.json();",
+                                    "pm.test('Has the play', () => pm.expect(json.data).to.have.all.keys('id', 'played_at', 'duration_seconds'));",
+                                    "if (json.data && json.data.id) {",
+                                    "    pm.environment.set('play_id', String(json.data.id));",
+                                    "    console.log('play_id saved:', json.data.id);",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"idempotency_key\": \"{{$guid}}\"\n}",
+                            "options": { "raw": { "language": "json" } }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/collection/items/{{item_id}}/plays",
+                            "host": ["{{base_url}}"],
+                            "path": ["collection", "items", "{{item_id}}", "plays"]
+                        },
+                        "description": "Saves that the record is being played now. `played_at` is the server's time, in UTC.\n\n`idempotency_key` is a UUID that the app makes for each play. Sending the same key again for the same record returns 200 with the first play, so trying again never saves two. Postman makes a new key each time: to try a repeat, type a fixed UUID instead of `{{$guid}}`.\n\n`duration_seconds` is the total of the album's track lengths, or null when any of them is missing or unclear.\n\n`play_id` is saved from the response."
+                    }
+                },
+                {
+                    "name": "Undo a Play",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('Status 204', () => pm.response.to.have.status(204));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "DELETE",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": {
+                            "raw": "{{base_url}}/collection/items/{{item_id}}/plays/{{play_id}}",
+                            "host": ["{{base_url}}"],
+                            "path": ["collection", "items", "{{item_id}}", "plays", "{{play_id}}"]
+                        },
+                        "description": "Removes only that play. A play that is already gone, or is on another record, returns 404."
+                    }
+                },
+                {
                     "name": "Remove from Collection",
                     "event": [
                         {
@@ -1320,7 +1384,7 @@
                             "host": ["{{base_url}}"],
                             "path": ["collection", "items", "{{item_id}}"]
                         },
-                        "description": "Removes an item from the collection by `item_id`."
+                        "description": "Removes an item from the collection by `item_id`. Its plays are deleted too."
                     }
                 }
             ]
