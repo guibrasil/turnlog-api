@@ -7,6 +7,7 @@ use App\Discogs\FakeDiscogsClient;
 use App\Exceptions\Discogs\DiscogsNotFoundException;
 use App\Models\Release;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->create());
@@ -24,6 +25,12 @@ it('returns 404 for an invalid id in the address', function (string $method, str
     'wishlist item' => ['DELETE', 'wishlist/items'],
     'release' => ['GET', 'releases'],
 ])->with(['abc', '-1', '0', '1.5', '12abc', '9223372036854775807', '9223372036854775808', '12345678901234567890123']);
+
+it('returns 404 for an invalid record when a play is saved', function (string $id): void {
+    $this->postJson("/api/v1/collection/items/{$id}/plays", ['idempotency_key' => (string) Str::uuid()])
+        ->assertNotFound()
+        ->assertJsonPath('error.code', 'not_found');
+})->with(['abc', '-1', '0', '1.5', '9223372036854775808', '12345678901234567890123']);
 
 it('returns 422 for an invalid id in the body', function (string $list, string $field, mixed $value): void {
     $this->postJson("/api/v1/{$list}/items", [

@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailCodeController;
 use App\Http\Controllers\Auth\SocialSignInController;
 use App\Http\Controllers\CollectionController;
+use App\Http\Controllers\PlayController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProfilePictureController;
 use App\Http\Controllers\ReleaseController;
@@ -61,6 +62,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
         Route::get('highlights', [CollectionController::class, 'highlights']);
         Route::post('items', [CollectionController::class, 'store']);
         Route::delete('items/{item}', [CollectionController::class, 'destroy']);
+        Route::post('items/{item}/plays', [PlayController::class, 'store']);
     });
 
     Route::prefix('wishlist')->group(function (): void {
