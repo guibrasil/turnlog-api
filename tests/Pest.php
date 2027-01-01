@@ -16,6 +16,8 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\PersonalAccessToken;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
+use Tests\Support\RequestResult;
+use Tests\Support\SimultaneousRequests;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -28,6 +30,21 @@ pest()->extend(TestCase::class)
     // They build their own tables, so the next test that needs the usual ones makes them again.
     ->beforeEach(fn () => RefreshDatabaseState::$migrated = false)
     ->in('Migrations');
+
+// Only bin/test-mariadb runs these. Other processes must see what they save, so they can't undo it with a transaction.
+pest()->extend(TestCase::class)
+    ->beforeEach(function (): void {
+        if (! RefreshDatabaseState::$migrated) {
+            $this->artisan('migrate:fresh');
+            RefreshDatabaseState::$migrated = true;
+        }
+
+        Storage::fake(ProfilePictureStore::DISK);
+    })
+    ->afterEach(function (): void {
+        SimultaneousRequests::emptyTables();
+    })
+    ->in('Concurrency');
 
 /** Runs the action with the normal log going to a new file, and returns what was written. */
 function logWrittenDuring(Closure $action): string
@@ -156,4 +173,15 @@ function refuseNewTokens(): Closure
 function useLuck(int $seed): void
 {
     app()->instance(Randomizer::class, new Randomizer(new Mt19937($seed)));
+}
+
+/**
+ * Nothing failed, not even after the answer was sent.
+ *
+ * @param  non-empty-list<int>  $statuses
+ */
+function expectAnswer(RequestResult $result, array $statuses): void
+{
+    expect($result->errors)->toBe([])
+        ->and($result->status)->toBeIn($statuses);
 }

@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Chooses a record for each week. A choice is saved, so that it is the same on
@@ -17,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  */
 class WeeklyPickService
 {
-    private const int ATTEMPTS_AFTER_DEADLOCK = 3;
+    public function __construct(private readonly CollectionChanges $changes) {}
 
     /**
      * Empty when the collection is.
@@ -66,16 +65,15 @@ class WeeklyPickService
      * Chooses for the weeks without a pick, and again for a future week that repeats
      * a record while another is available.
      *
-     * Locking the items makes a second request wait, and stops a record from being
-     * removed just as it is chosen. It comes first, because reading anything before
-     * it would let MySQL hide the picks that a simultaneous request has just saved.
+     * A second request waits for the first, and then finds its picks. Locking the items
+     * also stops a record from being removed just as it is chosen.
      *
      * @param  list<string>  $weeks
      * @return array<string, int>
      */
     private function complete(Collection $collection, array $weeks): array
     {
-        return DB::transaction(function () use ($collection, $weeks): array {
+        return $this->changes->oneAtATime($collection, function () use ($collection, $weeks): array {
             $itemIds = $collection->items()->lockForUpdate()->pluck('id')->all();
 
             if ($itemIds === []) {
@@ -103,7 +101,7 @@ class WeeklyPickService
             }
 
             return $picks;
-        }, self::ATTEMPTS_AFTER_DEADLOCK);
+        });
     }
 
     /**
