@@ -31,6 +31,14 @@ pest()->extend(TestCase::class)
     ->beforeEach(fn () => RefreshDatabaseState::$migrated = false)
     ->in('Migrations');
 
+// No transaction, because a server has none around a request either. They run only when asked for.
+pest()->extend(TestCase::class)
+    ->beforeEach(function (): void {
+        $this->artisan('migrate:fresh');
+        RefreshDatabaseState::$migrated = false;
+    })
+    ->in('Speed');
+
 // Only bin/test-mariadb runs these. Other processes must see what they save, so they can't undo it with a transaction.
 pest()->extend(TestCase::class)
     ->beforeEach(function (): void {
