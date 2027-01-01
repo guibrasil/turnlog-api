@@ -100,12 +100,14 @@ class EmailCodeService
             return $emailCode;
         }
 
-        throw new EmailCodeException($this->reasonForRefusal($emailCode->refresh()));
+        throw new EmailCodeException($this->reasonForRefusal($emailCode->fresh()));
     }
 
-    private function reasonForRefusal(EmailCode $emailCode): ErrorCode
+    /** @param ?EmailCode $emailCode null when it was deleted with its account in the meantime */
+    private function reasonForRefusal(?EmailCode $emailCode): ErrorCode
     {
         return match (true) {
+            $emailCode === null,
             $emailCode->used_at !== null => ErrorCode::CodeInvalid,
             $emailCode->attempts >= EmailCode::MAX_ATTEMPTS => ErrorCode::CodeAttemptsExceeded,
             $emailCode->expires_at->lessThanOrEqualTo(now()) => ErrorCode::CodeExpired,

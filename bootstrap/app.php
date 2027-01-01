@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\ApiErrorRenderer;
+use App\Exceptions\DeletedAccountMapper;
 use App\Exceptions\EmailCodeException;
 use App\Exceptions\Identity\IdentityException;
 use App\Exceptions\PictureRefusedException;
@@ -31,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
             IdentityException::class,
             PictureRefusedException::class,
         ]);
+
+        $exceptions->map((new DeletedAccountMapper)->map(...));
 
         $exceptions->render(
             fn (Throwable $e, Request $request): ?JsonResponse => (new ApiErrorRenderer)->render($e, $request),
