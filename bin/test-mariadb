@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+#
+# Runs the tests on the database that the servers use, in a container that is deleted at the end.
+#
+#   composer test:mariadb                          Every test
+#   composer test:mariadb -- --filter="Got it"     Some of them: anything Pest accepts
+#
+# Needs Docker. On a Mac without it: brew install colima docker && colima start
+# ISOLATION=REPEATABLE-READ runs them as MariaDB does unless a server says otherwise.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+# The version and the settings below are those of the servers.
+image=mariadb:12.3.4
+isolation=${ISOLATION:-READ-COMMITTED}
+name=turnlog-test-$$
+
+if ! docker info > /dev/null 2>&1; then
+  echo "error: Docker isn't running. On a Mac: brew install colima docker && colima start" >&2
+  exit 1
+fi
+
+trap 'docker rm --force --volumes "$name" > /dev/null 2>&1 || true' EXIT
+trap 'exit 130' INT TERM
+
+# Only this computer can reach it, and its data stays in memory.
+docker run --detach --name "$name" \
+  --publish 127.0.0.1::3306 \
+  --tmpfs /var/lib/mysql \
+  --env MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 \
+  --env MARIADB_DATABASE=turnlog_test \
+  "$image" \
+  --transaction-isolation="$isolation" \
+  --innodb-snapshot-isolation=ON \
+  --character-set-server=utf8mb4 \
+  --collation-server=utf8mb4_unicode_ci \
+  --default-time-zone=+00:00 > /dev/null
+
+tries=0
+until docker exec "$name" healthcheck.sh --connect --innodb_initialized > /dev/null 2>&1; do
+  tries=$((tries + 1))
+  if [ "$tries" -ge 60 ]; then
+    echo "error: the database didn't start" >&2
+    docker logs --tail 20 "$name" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+DB_PORT=$(docker port "$name" 3306/tcp | head -n 1 | sed 's/.*://')
+export DB_PORT
+
+echo "Testing on $image, $isolation"
+php vendor/bin/pest --configuration=phpunit.mariadb.xml "$@"
