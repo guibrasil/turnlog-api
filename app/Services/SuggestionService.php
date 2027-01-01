@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\CollectionItem;
+use App\Models\Release;
 use App\Models\User;
+use App\Support\AlbumSet;
 use Illuminate\Support\Collection;
-use Random\Randomizer;
 
 /**
  * Suggests what to play from a collection. It saves nothing.
@@ -16,36 +17,36 @@ class SuggestionService
 {
     private const int COUNT = 5;
 
-    /** Enough to change the order of similar records, and never of very different ones. */
-    private const float MOST_LUCK = 10;
-
     public function __construct(
         private readonly CollectionService $collections,
         private readonly SuggestionSounds $sounds,
         private readonly ChristmasRecords $christmas,
-        private readonly Randomizer $randomizer,
+        private readonly SuggestionPicker $picker,
     ) {}
 
     /** @param list<int> $excludedItemIds Unknown ids are ignored. */
     public function suggest(User $user, SuggestionMoment $moment, array $excludedItemIds = []): CollectionSuggestions
     {
         $collection = $this->collections->collectionOf($user);
-        $excluded = array_flip($excludedItemIds);
         $recent = RecentPlays::of($collection);
+        $excluded = array_flip($excludedItemIds);
 
-        $candidates = $collection->items()
+        $all = $collection->items()
             ->withAlbum()
             ->withMax('plays', 'played_at')
             ->get()
             ->toBase()
-            ->map(fn (CollectionItem $item): SuggestionCandidate => new SuggestionCandidate($item, $moment, $this->sounds, $recent, $this->christmas))
-            ->pipe(fn (Collection $all): Collection => $this->inSeason($all, $moment))
-            ->reject(fn (SuggestionCandidate $candidate): bool => isset($excluded[$candidate->item->id]))
-            ->sortByDesc(fn (SuggestionCandidate $candidate): float => $candidate->points() + $this->randomizer->getFloat(0, self::MOST_LUCK))
-            ->values();
+            ->map(fn (CollectionItem $item): SuggestionCandidate => new SuggestionCandidate($item, $moment, $this->sounds, $recent, $this->christmas));
+
+        [$seen, $candidates] = $this->inSeason($all, $moment)
+            ->partition(fn (SuggestionCandidate $candidate): bool => isset($excluded[$candidate->item->id]));
 
         return new CollectionSuggestions(
-            suggestions: $candidates->take(self::COUNT)->all(),
+            suggestions: $candidates->isEmpty() ? [] : $this->picker->pick(
+                $candidates,
+                self::COUNT,
+                new AlbumSet($seen->map(fn (SuggestionCandidate $candidate): Release => $candidate->item->release)),
+            ),
             hasMore: $candidates->count() > self::COUNT,
         );
     }

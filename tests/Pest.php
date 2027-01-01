@@ -11,6 +11,8 @@ use App\Services\ProfilePictureStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -107,4 +109,10 @@ function reasonsFor(CollectionItem $item, array $moment = []): array
         1,
         0,
     )[$item->id];
+}
+
+/** Makes suggestions repeatable: the same seed always gives the same luck. */
+function useLuck(int $seed): void
+{
+    app()->instance(Randomizer::class, new Randomizer(new Mt19937($seed)));
 }

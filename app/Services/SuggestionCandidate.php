@@ -97,6 +97,28 @@ final readonly class SuggestionCandidate
         ]);
     }
 
+    public function suitsMood(): bool
+    {
+        return $this->moodSound !== null;
+    }
+
+    /** By the same artist as one of the last few plays, or in the same style. */
+    public function isLikeRecentPlays(): bool
+    {
+        return $this->recent->haveArtistOf($this->item->release) || $this->recent->shareStyleWith($this->item->release);
+    }
+
+    public function hasPlays(): bool
+    {
+        return $this->lastPlayedAt !== null;
+    }
+
+    /** Has no plays, or none for so long that another day makes no difference. */
+    public function hasRested(): bool
+    {
+        return $this->daysSincePlayed() >= array_key_first(self::REST);
+    }
+
     /** A record without plays has rested the longest. */
     private function restPoints(): int
     {

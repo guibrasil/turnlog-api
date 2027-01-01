@@ -13,8 +13,6 @@ use App\Services\RecentPlays;
 use App\Services\SuggestionCandidate;
 use App\Services\SuggestionMoment;
 use App\Services\SuggestionSounds;
-use Random\Engine\Mt19937;
-use Random\Randomizer;
 
 /** Luck is always less than this. */
 const MOST_LUCK = 10;
@@ -26,11 +24,6 @@ beforeEach(function (): void {
     $this->actingAs($this->user);
     $this->collection = Collection::factory()->for($this->user)->create();
 });
-
-function useLuck(int $seed): void
-{
-    app()->instance(Randomizer::class, new Randomizer(new Mt19937($seed)));
-}
 
 /** The points of a record, without luck. */
 function points(CollectionItem $item, SuggestionMoment $moment = new SuggestionMoment): int
@@ -45,17 +38,17 @@ function points(CollectionItem $item, SuggestionMoment $moment = new SuggestionM
 }
 
 /**
- * The names of the records, best first.
+ * The names of the best 3 records, best first.
  *
  * @param  array<string, CollectionItem>  $items
  * @param  array<string, mixed>  $moment
  * @return list<string>
  */
-function ranked(array $items, array $moment): array
+function bestThree(array $items, array $moment): array
 {
     $names = array_flip(array_map(fn (CollectionItem $item): int => $item->id, $items));
 
-    return array_map(fn (int $id): string => $names[$id], suggestedIds($moment));
+    return array_map(fn (int $id): string => $names[$id], array_slice(suggestedIds($moment), 0, 3));
 }
 
 describe('a relaxed, rainy winter evening', function (): void {
@@ -85,9 +78,9 @@ describe('a relaxed, rainy winter evening', function (): void {
     it('has the same order with any luck', function (int $seed): void {
         useLuck($seed);
 
-        expect(array_slice(ranked([...$this->items, 'yesterday' => $this->yesterday], [
+        expect(bestThree([...$this->items, 'yesterday' => $this->yesterday], [
             'mood' => 'relax', 'weather' => 'rain', 'season' => 'winter', 'local_date' => '2026-12-30', 'local_time' => '20:30',
-        ]), 0, 3))->toBe(['ambient', 'cool jazz', 'same artist']);
+        ]))->toBe(['ambient', 'cool jazz', 'same artist']);
     })->with(range(1, 10));
 });
 
