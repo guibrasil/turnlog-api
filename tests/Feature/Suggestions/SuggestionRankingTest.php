@@ -8,6 +8,7 @@ use App\Enums\Weather;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\ChristmasRecords;
 use App\Services\RecentPlays;
 use App\Services\SuggestionCandidate;
 use App\Services\SuggestionMoment;
@@ -39,6 +40,7 @@ function points(CollectionItem $item, SuggestionMoment $moment = new SuggestionM
         moment: $moment,
         sounds: new SuggestionSounds,
         recent: RecentPlays::of($item->collection),
+        christmas: new ChristmasRecords,
     ))->points();
 }
 
@@ -228,6 +230,13 @@ describe('the smallest nudges', function (): void {
             ->and($points(new SuggestionMoment(localTime: '10:00')))->toBe(6)
             ->and($points(new SuggestionMoment(season: Season::Autumn)))->toBe(2)
             ->and($points(new SuggestionMoment(localDate: '2027-01-03')))->toBe(1);
+    });
+
+    it('give a Christmas record as much as the season, only in December', function (): void {
+        $item = suggestible($this->collection, ['styles' => ['Holiday']]);
+
+        expect(points($item, new SuggestionMoment(localDate: '2026-12-23')))->toBe(92)
+            ->and(points($item, new SuggestionMoment(localDate: '2026-11-25')))->toBe(90);
     });
 
     it('help, without always deciding', function (): void {

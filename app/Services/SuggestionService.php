@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\CollectionItem;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Random\Randomizer;
 
 /**
@@ -21,6 +22,7 @@ class SuggestionService
     public function __construct(
         private readonly CollectionService $collections,
         private readonly SuggestionSounds $sounds,
+        private readonly ChristmasRecords $christmas,
         private readonly Randomizer $randomizer,
     ) {}
 
@@ -28,15 +30,17 @@ class SuggestionService
     public function suggest(User $user, SuggestionMoment $moment, array $excludedItemIds = []): CollectionSuggestions
     {
         $collection = $this->collections->collectionOf($user);
+        $excluded = array_flip($excludedItemIds);
         $recent = RecentPlays::of($collection);
 
         $candidates = $collection->items()
             ->withAlbum()
             ->withMax('plays', 'played_at')
             ->get()
-            ->except($excludedItemIds)
             ->toBase()
-            ->map(fn (CollectionItem $item): SuggestionCandidate => new SuggestionCandidate($item, $moment, $this->sounds, $recent))
+            ->map(fn (CollectionItem $item): SuggestionCandidate => new SuggestionCandidate($item, $moment, $this->sounds, $recent, $this->christmas))
+            ->pipe(fn (Collection $all): Collection => $this->inSeason($all, $moment))
+            ->reject(fn (SuggestionCandidate $candidate): bool => isset($excluded[$candidate->item->id]))
             ->sortByDesc(fn (SuggestionCandidate $candidate): float => $candidate->points() + $this->randomizer->getFloat(0, self::MOST_LUCK))
             ->values();
 
@@ -44,5 +48,23 @@ class SuggestionService
             suggestions: $candidates->take(self::COUNT)->all(),
             hasMore: $candidates->count() > self::COUNT,
         );
+    }
+
+    /**
+     * Leaves out Christmas records outside December, unless the collection has nothing
+     * else. Excluded records count, so "Show 5 more" never ends with carols in July.
+     *
+     * @param  Collection<int, SuggestionCandidate>  $all
+     * @return Collection<int, SuggestionCandidate>
+     */
+    private function inSeason(Collection $all, SuggestionMoment $moment): Collection
+    {
+        if ($moment->isDecember()) {
+            return $all;
+        }
+
+        $others = $all->reject(fn (SuggestionCandidate $candidate): bool => $candidate->isChristmas);
+
+        return $others->isEmpty() ? $all : $others;
     }
 }

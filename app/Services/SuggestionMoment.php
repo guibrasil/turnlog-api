@@ -9,6 +9,7 @@ use App\Enums\Season;
 use App\Enums\TimeOfDay;
 use App\Enums\Weather;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 /**
  * When and how the collector wants to listen. Anything unknown is null, and never
@@ -31,6 +32,12 @@ final readonly class SuggestionMoment
     public function timeOfDay(): ?TimeOfDay
     {
         return $this->localTime === null ? null : TimeOfDay::at($this->localTime);
+    }
+
+    /** By the server's date when the collector's is unknown. */
+    public function isDecember(): bool
+    {
+        return CarbonImmutable::parse($this->localDate ?? 'now')->month === CarbonInterface::DECEMBER;
     }
 
     /** In English and lowercase, such as sunday. The server's day could be another one. */

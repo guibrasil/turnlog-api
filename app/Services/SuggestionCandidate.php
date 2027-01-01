@@ -17,7 +17,7 @@ final readonly class SuggestionCandidate
 
     /*
      * Each level is worth more than everything below it together, even with the most
-     * luck: 240 - 120 is more than 90 + 15 + 10, and 30 is more than 15 + 10.
+     * luck: 240 - 120 is more than 90 + 17 + 10, and 30 is more than 17 + 10.
      */
     private const int MOOD = 240;
 
@@ -33,6 +33,8 @@ final readonly class SuggestionCandidate
     private const int TIME_OF_DAY = 6;
 
     private const int SEASON = 2;
+
+    private const int CHRISTMAS = 2;
 
     private const int DAY_OF_WEEK = 1;
 
@@ -50,12 +52,17 @@ final readonly class SuggestionCandidate
 
     private ?string $daySound;
 
+    public bool $isChristmas;
+
+    private bool $isNamedForChristmas;
+
     /** @param CollectionItem $item With `plays_max_played_at`, and the release it needs. */
     public function __construct(
         public CollectionItem $item,
         private SuggestionMoment $moment,
         SuggestionSounds $sounds,
         private RecentPlays $recent,
+        ChristmasRecords $christmas,
     ) {
         $release = $item->release;
 
@@ -65,6 +72,8 @@ final readonly class SuggestionCandidate
         $this->weatherAndTimeSound = $sounds->forWeatherAndTime($release, $moment->weather, $moment->timeOfDay());
         $this->seasonSound = $sounds->forSeason($release, $moment->season);
         $this->daySound = $sounds->forDayOfWeek($release, $moment->dayOfWeek());
+        $this->isChristmas = $christmas->include($release);
+        $this->isNamedForChristmas = $christmas->areNamedBy($release);
         $this->lastPlayedAt = $item->plays_max_played_at === null
             ? null
             : CarbonImmutable::parse($item->plays_max_played_at, 'UTC');
@@ -83,6 +92,7 @@ final readonly class SuggestionCandidate
             $this->weatherSound === null ? 0 : self::WEATHER,
             $this->timeSound === null ? 0 : self::TIME_OF_DAY,
             $this->seasonSound === null ? 0 : self::SEASON,
+            $this->isChristmas && $this->moment->isDecember() ? self::CHRISTMAS : 0,
             $this->daySound === null ? 0 : self::DAY_OF_WEEK,
         ]);
     }
@@ -111,6 +121,7 @@ final readonly class SuggestionCandidate
             $this->playReason(),
             ...$this->weatherAndTimeReasons(),
             $this->soundReason(SuggestionReason::Season, $this->seasonSound, ['season' => $this->moment->season]),
+            $this->isNamedForChristmas && $this->moment->isDecember() ? ['code' => SuggestionReason::Christmas] : null,
             $this->soundReason(SuggestionReason::DayOfWeek, $this->daySound, ['day' => $this->moment->dayOfWeek()]),
         ]));
     }

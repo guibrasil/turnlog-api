@@ -16,5 +16,6 @@ enum SuggestionReason: string
     case Weather = 'weather';
     case TimeOfDay = 'time_of_day';
     case Season = 'season';
+    case Christmas = 'christmas';
     case DayOfWeek = 'day_of_week';
 }
