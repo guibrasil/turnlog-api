@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 const SUGGESTIONS_URL = '/api/v1/suggestions';
 
@@ -141,4 +142,44 @@ it('goes back to no plays after an undo', function (): void {
     $this->deleteJson("/api/v1/collection/items/{$item->id}/plays/{$item->plays()->value('id')}")->assertNoContent();
 
     expect(array_column(reasonsFor($item), 'code'))->toBe(['no_plays_logged']);
+});
+
+it('needs the same number of queries for any size, and never reads the full Discogs reply', function (): void {
+    $queries = function (): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        suggestions(['mood' => 'relax']);
+        DB::disableQueryLog();
+
+        return array_column(DB::getQueryLog(), 'query');
+    };
+    foreach (range(1, 5) as $ignored) {
+        suggestible($this->collection, [], ['2026-12-01 10:00:00']);
+    }
+    $small = $queries();
+
+    foreach (range(1, 200) as $ignored) {
+        suggestible($this->collection, [], ['2026-12-01 10:00:00', '2026-12-02 10:00:00']);
+    }
+    $large = $queries();
+
+    expect(count($large))->toBe(count($small))->toBeLessThanOrEqual(8)
+        ->and(implode("\n", $large))->not->toContain('"raw"')->not->toContain('select * from "releases"');
+});
+
+it('saves and logs nothing about the moment', function (): void {
+    foreach (range(1, 6) as $ignored) {
+        suggestible($this->collection);
+    }
+    DB::enableQueryLog();
+
+    $log = logWrittenDuring(fn (): array => suggestions([
+        'mood' => 'relax', 'weather' => 'rain', 'season' => 'winter', 'local_date' => '2026-12-30', 'local_time' => '20:30',
+    ]));
+
+    expect($log)->toBe('')
+        ->and(array_filter(
+            array_column(DB::getQueryLog(), 'query'),
+            fn (string $sql): bool => ! str_starts_with($sql, 'select'),
+        ))->toBe([]);
 });

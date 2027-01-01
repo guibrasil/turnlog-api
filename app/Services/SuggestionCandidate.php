@@ -52,47 +52,54 @@ final readonly class SuggestionCandidate
 
     private ?string $daySound;
 
-    public bool $isChristmas;
+    private bool $hasRecentArtist;
 
-    private bool $isNamedForChristmas;
+    private bool $hasRecentStyle;
+
+    /** Infinite without plays. */
+    private float $daysSincePlayed;
+
+    public bool $isChristmas;
 
     /** @param CollectionItem $item With `plays_max_played_at`, and the release it needs. */
     public function __construct(
         public CollectionItem $item,
         private SuggestionMoment $moment,
         SuggestionSounds $sounds,
-        private RecentPlays $recent,
-        ChristmasRecords $christmas,
+        RecentPlays $recent,
+        private ChristmasRecords $christmas,
     ) {
+        // Read once, because Laravel decodes them each time.
         $release = $item->release;
+        $styles = $release->styles ?? [];
 
-        $this->moodSound = $sounds->forMood($release, $moment->mood);
-        $this->weatherSound = $sounds->forWeather($release, $moment->weather);
-        $this->timeSound = $sounds->forTimeOfDay($release, $moment->timeOfDay());
-        $this->weatherAndTimeSound = $sounds->forWeatherAndTime($release, $moment->weather, $moment->timeOfDay());
-        $this->seasonSound = $sounds->forSeason($release, $moment->season);
-        $this->daySound = $sounds->forDayOfWeek($release, $moment->dayOfWeek());
+        $this->moodSound = $sounds->forMood($styles, $release->genres ?? []);
+        $this->weatherSound = $sounds->forWeather($styles);
+        $this->timeSound = $sounds->forTimeOfDay($styles);
+        $this->weatherAndTimeSound = $sounds->forWeatherAndTime($styles);
+        $this->seasonSound = $sounds->forSeason($styles);
+        $this->daySound = $sounds->forDayOfWeek($styles);
         $this->isChristmas = $christmas->include($release);
-        $this->isNamedForChristmas = $christmas->areNamedBy($release);
+        $this->hasRecentArtist = $recent->haveArtistOf($release);
+        $this->hasRecentStyle = $recent->shareStyleWith($styles);
         $this->lastPlayedAt = $item->plays_max_played_at === null
             ? null
             : CarbonImmutable::parse($item->plays_max_played_at, 'UTC');
+        $this->daysSincePlayed = $this->lastPlayedAt?->diffInDays(now()) ?? INF;
     }
 
     /** How well the record suits the moment, before luck. */
     public function points(): int
     {
-        $release = $this->item->release;
-
         return array_sum([
             $this->moodSound === null ? 0 : self::MOOD,
             $this->restPoints(),
-            $this->recent->haveArtistOf($release) ? self::RECENT_ARTIST : 0,
-            $this->recent->shareStyleWith($release) ? self::RECENT_STYLE : 0,
+            $this->hasRecentArtist ? self::RECENT_ARTIST : 0,
+            $this->hasRecentStyle ? self::RECENT_STYLE : 0,
             $this->weatherSound === null ? 0 : self::WEATHER,
             $this->timeSound === null ? 0 : self::TIME_OF_DAY,
             $this->seasonSound === null ? 0 : self::SEASON,
-            $this->isChristmas && $this->moment->isDecember() ? self::CHRISTMAS : 0,
+            $this->isChristmas && $this->moment->isDecember ? self::CHRISTMAS : 0,
             $this->daySound === null ? 0 : self::DAY_OF_WEEK,
         ]);
     }
@@ -105,7 +112,7 @@ final readonly class SuggestionCandidate
     /** By the same artist as one of the last few plays, or in the same style. */
     public function isLikeRecentPlays(): bool
     {
-        return $this->recent->haveArtistOf($this->item->release) || $this->recent->shareStyleWith($this->item->release);
+        return $this->hasRecentArtist || $this->hasRecentStyle;
     }
 
     public function hasPlays(): bool
@@ -116,19 +123,7 @@ final readonly class SuggestionCandidate
     /** Has no plays, or none for so long that another day makes no difference. */
     public function hasRested(): bool
     {
-        return $this->daysSincePlayed() >= array_key_first(self::REST);
-    }
-
-    /** A record without plays has rested the longest. */
-    private function restPoints(): int
-    {
-        foreach (self::REST as $days => $points) {
-            if ($this->daysSincePlayed() >= $days) {
-                return $points;
-            }
-        }
-
-        return 0;
+        return $this->daysSincePlayed >= array_key_first(self::REST);
     }
 
     /**
@@ -143,9 +138,21 @@ final readonly class SuggestionCandidate
             $this->playReason(),
             ...$this->weatherAndTimeReasons(),
             $this->soundReason(SuggestionReason::Season, $this->seasonSound, ['season' => $this->moment->season]),
-            $this->isNamedForChristmas && $this->moment->isDecember() ? ['code' => SuggestionReason::Christmas] : null,
-            $this->soundReason(SuggestionReason::DayOfWeek, $this->daySound, ['day' => $this->moment->dayOfWeek()]),
+            $this->moment->isDecember && $this->christmas->areNamedBy($this->item->release) ? ['code' => SuggestionReason::Christmas] : null,
+            $this->soundReason(SuggestionReason::DayOfWeek, $this->daySound, ['day' => $this->moment->dayOfWeek]),
         ]));
+    }
+
+    /** A record without plays has rested the longest. */
+    private function restPoints(): int
+    {
+        foreach (self::REST as $days => $points) {
+            if ($this->daysSincePlayed >= $days) {
+                return $points;
+            }
+        }
+
+        return 0;
     }
 
     /**
@@ -166,7 +173,7 @@ final readonly class SuggestionCandidate
     private function weatherAndTimeReasons(): array
     {
         $weather = ['weather' => $this->moment->weather];
-        $time = ['time_of_day' => $this->moment->timeOfDay()];
+        $time = ['time_of_day' => $this->moment->timeOfDay];
 
         return $this->weatherAndTimeSound !== null
             ? [$this->soundReason(SuggestionReason::WeatherAndTime, $this->weatherAndTimeSound, [...$weather, ...$time])]
@@ -184,16 +191,11 @@ final readonly class SuggestionCandidate
                 'code' => SuggestionReason::NoPlaysLogged,
                 'added_at' => $this->item->created_at,
             ],
-            $this->daysSincePlayed() >= self::DAYS_UNTIL_WORTH_SAYING => [
+            $this->daysSincePlayed >= self::DAYS_UNTIL_WORTH_SAYING => [
                 'code' => SuggestionReason::NotPlayedSince,
                 'played_at' => $this->lastPlayedAt,
             ],
             default => null,
         };
-    }
-
-    private function daysSincePlayed(): float
-    {
-        return $this->lastPlayedAt?->diffInDays(now()) ?? INF;
     }
 }

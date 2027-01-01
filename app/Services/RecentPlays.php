@@ -43,8 +43,9 @@ final readonly class RecentPlays
         return in_array($release->artistForComparing(), $this->artists, true);
     }
 
-    public function shareStyleWith(Release $release): bool
+    /** @param list<string> $styles */
+    public function shareStyleWith(array $styles): bool
     {
-        return array_intersect($release->styles ?? [], $this->styles) !== [];
+        return array_intersect($styles, $this->styles) !== [];
     }
 }

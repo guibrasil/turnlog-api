@@ -19,7 +19,6 @@ class SuggestionService
 
     public function __construct(
         private readonly CollectionService $collections,
-        private readonly SuggestionSounds $sounds,
         private readonly ChristmasRecords $christmas,
         private readonly SuggestionPicker $picker,
     ) {}
@@ -28,6 +27,7 @@ class SuggestionService
     public function suggest(User $user, SuggestionMoment $moment, array $excludedItemIds = []): CollectionSuggestions
     {
         $collection = $this->collections->collectionOf($user);
+        $sounds = new SuggestionSounds($moment);
         $recent = RecentPlays::of($collection);
         $excluded = array_flip($excludedItemIds);
 
@@ -36,7 +36,7 @@ class SuggestionService
             ->withMax('plays', 'played_at')
             ->get()
             ->toBase()
-            ->map(fn (CollectionItem $item): SuggestionCandidate => new SuggestionCandidate($item, $moment, $this->sounds, $recent, $this->christmas));
+            ->map(fn (CollectionItem $item): SuggestionCandidate => new SuggestionCandidate($item, $moment, $sounds, $recent, $this->christmas));
 
         [$seen, $candidates] = $this->inSeason($all, $moment)
             ->partition(fn (SuggestionCandidate $candidate): bool => isset($excluded[$candidate->item->id]));
@@ -60,7 +60,7 @@ class SuggestionService
      */
     private function inSeason(Collection $all, SuggestionMoment $moment): Collection
     {
-        if ($moment->isDecember()) {
+        if ($moment->isDecember) {
             return $all;
         }
 

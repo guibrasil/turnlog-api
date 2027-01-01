@@ -31,7 +31,7 @@ function points(CollectionItem $item, SuggestionMoment $moment = new SuggestionM
     return (new SuggestionCandidate(
         item: $item->newQuery()->withMax('plays', 'played_at')->findOrFail($item->id),
         moment: $moment,
-        sounds: new SuggestionSounds,
+        sounds: new SuggestionSounds($moment),
         recent: RecentPlays::of($item->collection),
         christmas: new ChristmasRecords,
     ))->points();

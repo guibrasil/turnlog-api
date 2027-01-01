@@ -9,7 +9,6 @@ use App\Enums\Season;
 use App\Enums\TimeOfDay;
 use App\Enums\Weather;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 
 /**
  * When and how the collector wants to listen. Anything unknown is null, and never
@@ -17,6 +16,14 @@ use Carbon\CarbonInterface;
  */
 final readonly class SuggestionMoment
 {
+    public ?TimeOfDay $timeOfDay;
+
+    /** In English and lowercase, such as sunday. The server's day could be another one. */
+    public ?string $dayOfWeek;
+
+    /** By the server's date when the collector's is unknown. */
+    public bool $isDecember;
+
     /**
      * @param  ?string  $localDate  2026-12-30
      * @param  ?string  $localTime  20:30
@@ -25,24 +32,13 @@ final readonly class SuggestionMoment
         public ?Mood $mood = null,
         public ?Weather $weather = null,
         public ?Season $season = null,
-        public ?string $localDate = null,
-        public ?string $localTime = null,
-    ) {}
+        ?string $localDate = null,
+        ?string $localTime = null,
+    ) {
+        $date = $localDate === null ? null : CarbonImmutable::parse($localDate);
 
-    public function timeOfDay(): ?TimeOfDay
-    {
-        return $this->localTime === null ? null : TimeOfDay::at($this->localTime);
-    }
-
-    /** By the server's date when the collector's is unknown. */
-    public function isDecember(): bool
-    {
-        return CarbonImmutable::parse($this->localDate ?? 'now')->month === CarbonInterface::DECEMBER;
-    }
-
-    /** In English and lowercase, such as sunday. The server's day could be another one. */
-    public function dayOfWeek(): ?string
-    {
-        return $this->localDate === null ? null : strtolower(CarbonImmutable::parse($this->localDate)->englishDayOfWeek);
+        $this->timeOfDay = $localTime === null ? null : TimeOfDay::at($localTime);
+        $this->dayOfWeek = $date === null ? null : strtolower($date->englishDayOfWeek);
+        $this->isDecember = ($date ?? now())->month === 12;
     }
 }
