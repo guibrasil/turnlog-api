@@ -9,8 +9,11 @@ use App\Models\Play;
 use App\Models\Release;
 use App\Services\ProfilePictureStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\PersonalAccessToken;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 use Tests\TestCase;
@@ -20,6 +23,11 @@ pest()->extend(TestCase::class)
     // So that deleting a test's account never deletes a picture of the local copy.
     ->beforeEach(fn () => Storage::fake(ProfilePictureStore::DISK))
     ->in('Feature');
+
+pest()->extend(TestCase::class)
+    // They build their own tables, so the next test that needs the usual ones makes them again.
+    ->beforeEach(fn () => RefreshDatabaseState::$migrated = false)
+    ->in('Migrations');
 
 /** Runs the action with the normal log going to a new file, and returns what was written. */
 function logWrittenDuring(Closure $action): string
@@ -109,6 +117,39 @@ function reasonsFor(CollectionItem $item, array $moment = []): array
         1,
         0,
     )[$item->id];
+}
+
+/** The same text on every database, because MariaDB quotes names with ` and SQLite with ". */
+function plainSql(string $sql): string
+{
+    return str_replace('`', '"', $sql);
+}
+
+/** @return list<string> Since DB::enableQueryLog(). */
+function queriesRun(): array
+{
+    return array_map(plainSql(...), array_column(DB::getQueryLog(), 'query'));
+}
+
+/**
+ * Makes the database refuse new tokens, as if a sign-in failed halfway.
+ *
+ * Changing a table instead would make MariaDB save what the test has done so far.
+ *
+ * @return Closure(): void Allows them again.
+ */
+function refuseNewTokens(): Closure
+{
+    $refuses = true;
+    PersonalAccessToken::creating(function (PersonalAccessToken $token) use (&$refuses): void {
+        if ($refuses) {
+            $token->name = null;
+        }
+    });
+
+    return function () use (&$refuses): void {
+        $refuses = false;
+    };
 }
 
 /** Makes suggestions repeatable: the same seed always gives the same luck. */

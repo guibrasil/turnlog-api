@@ -151,7 +151,7 @@ it('needs the same number of queries for any size, and never reads the full Disc
         suggestions(['mood' => 'relax']);
         DB::disableQueryLog();
 
-        return array_column(DB::getQueryLog(), 'query');
+        return queriesRun();
     };
     foreach (range(1, 5) as $ignored) {
         suggestible($this->collection, [], ['2026-12-01 10:00:00']);
@@ -179,7 +179,7 @@ it('saves and logs nothing about the moment', function (): void {
 
     expect($log)->toBe('')
         ->and(array_filter(
-            array_column(DB::getQueryLog(), 'query'),
+            queriesRun(),
             fn (string $sql): bool => ! str_starts_with($sql, 'select'),
         ))->toBe([]);
 });

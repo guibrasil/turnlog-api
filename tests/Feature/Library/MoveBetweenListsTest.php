@@ -197,23 +197,6 @@ it('never undoes a move on an album that was removed and added again', function 
     $this->assertDatabaseHas('collection_items', ['id' => $newId]);
 });
 
-it('keeps a collection item saved before moves were recorded', function (): void {
-    $migration = require database_path('migrations/2026_12_29_120000_add_created_by_move_to_collection_items.php');
-    $migration->down();
-    $savedBefore = [
-        'collection_id' => $this->collection->id,
-        'release_id' => $this->release->id,
-        'created_at' => '2026-01-01 10:00:00',
-        'wishlisted_at' => '2026-03-04 05:06:07',
-    ];
-    $itemId = DB::table('collection_items')->insertGetId($savedBefore);
-    $migration->up();
-
-    undo($itemId)->assertCreated()->assertJsonPath('data.added_at', '2026-03-04T05:06:07Z');
-
-    $this->assertDatabaseHas('collection_items', ['id' => $itemId, ...$savedBefore]);
-});
-
 it('adds an album that was never on the wishlist with the current date', function (): void {
     $item = owned();
 

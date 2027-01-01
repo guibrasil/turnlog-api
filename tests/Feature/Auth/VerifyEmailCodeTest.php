@@ -11,7 +11,6 @@ use App\Services\EmailCodeService;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 
 /** Runs the action once, just after the next request has read the code. */
@@ -252,13 +251,13 @@ describe('two requests at the same moment', function (): void {
 it('saves nothing and logs no code when signing in fails halfway', function (): void {
     ini_set('zend.exception_ignore_args', '0');
     saveCode(code: '483920');
-    Schema::rename('personal_access_tokens', 'moved_tokens');
+    $allowTokens = refuseNewTokens();
 
     $log = logWrittenDuring(fn () => verifyCode('483920')
         ->assertInternalServerError()
         ->assertJsonPath('error.code', 'server_error'));
 
-    Schema::rename('moved_tokens', 'personal_access_tokens');
+    $allowTokens();
     expect($log)->toContain('personal_access_tokens')->not->toContain('483920');
     $this->assertDatabaseCount('users', 0);
     verifyCode('483920')->assertOk();

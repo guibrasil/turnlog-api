@@ -51,6 +51,10 @@ it('fills the new columns of records saved before', function (): void {
 });
 
 it('still makes a record sortable when its raw data is unusable', function (string $raw): void {
+    if (! json_validate($raw) && DB::getDriverName() === 'mysql') {
+        $this->markTestSkipped('The servers\' database refuses to save this.');
+    }
+
     $id = releaseFromBefore(1, $raw, year: 0);
 
     backfillReleaseDetails();
