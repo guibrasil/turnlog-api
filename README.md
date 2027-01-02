@@ -287,6 +287,24 @@ CI runs everything except the measurements, on every pull request and on `main`.
 
 `deploy-qa.sh` updates the QA server and `deploy.sh` the production server, over SSH. Each installs the dependencies, runs the migrations and caches the settings.
 
+Production has three commands:
+
+| Command | Does |
+|---|---|
+| `./deploy.sh check` | Shows the version, the records and the names of settings that are missing. Changes nothing |
+| `./deploy.sh` | Makes a backup, closes the API, updates it to `main`, counts the records and opens it again |
+| `./deploy.sh back` | Puts the last backup back. What was saved since then is lost |
+
+An update that fails halfway leaves the API closed until `./deploy.sh back`. No other update can start until then. If the connection is lost, the work goes on, and `./deploy.sh check` shows how it ended. The server keeps the backups of the last 3 updates, and of what the last 3 `back` replaced, in `turnlog-backups`, a private folder outside the website. They hold personal data, so delete them when they are no longer needed.
+
+To rehearse all of it, with failures, on a pretend server in Docker:
+
+```bash
+bin/test-deploy
+```
+
+It keeps an image and the downloaded packages. To remove them: `docker rmi turnlog-test-deploy` and `docker volume rm turnlog-test-deploy-composer`.
+
 Each server's PHP needs the `gd` and `exif` extensions, and a `post_max_size` above 5 MB.
 
 Profile pictures are files in `storage/app/private/profile-pictures`. A deploy never touches them, but `git clean -fdx` or a new clone would delete them, so copy that folder first when moving a server.
