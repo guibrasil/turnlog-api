@@ -351,6 +351,7 @@ a_full_disk_stops_before_any_change() {
   run
   expect "refuses" refused
   untouched_and_open
+  expect "says why" says "free space"
   rm -rf "$backups" /small/*
 }
 
@@ -403,6 +404,7 @@ an_unfinished_backup_never_blocks_the_way_back() {
   expect "fails" refused
   expect "is open" answers 401 /api/v1/profile
   expect "leaves no part of a backup" backup_count update 1
+  expect "cleans up" test ! -e "$backups/making"
   works_again_as_before
 }
 
@@ -522,10 +524,126 @@ back_from_an_app_that_does_not_work() {
   works_again_as_before
 }
 
-a_lost_connection_during_the_backup_opens_it_again() {
-  # Too much is written to a reader that has gone.
-  (cd "$HOME" && bash -s -- update < /work/update-production.sh 2>&1 | head -n 1 > /dev/null) || true
-  for _ in $(seq 100); do flock -n "$HOME/.turnlog-update.lock" true && break; sleep 0.2; done
+# Runs the server's script with a reader that goes away after the first line.
+run_and_lose_the_connection() {
+  (cd "$HOME" && bash -s -- "$1" < /work/update-production.sh 2>&1 | head -n 1 > /dev/null) || true
+  wait_for_the_other
+}
+
+wait_for_the_other() {
+  for _ in $(seq 300); do
+    flock --nonblock "$HOME/.turnlog-update.lock" true && return
+    sleep 0.1
+  done
+}
+
+a_lost_connection_stops_nothing() {
+  run_and_lose_the_connection update
+  expect "runs the new code" runs_new
+  expect "is open" answers 401 /api/v1/profile
+  expect "has finished" test ! -e "$backups/unfinished"
+  run check
+  expect "check says how it ended" says "Updated to"
+  run_and_lose_the_connection back
+  untouched_and_open
+}
+
+# Makes the database's tool slow when it gets a whole backup.
+slow_restore() {
+  client=$(readlink -f /usr/bin/mariadb)
+  mv "$client" /tmp/client
+  printf '#!/bin/bash\n[[ "$*" == *--execute* ]] || { touch /tmp/restoring; sleep 3; }\nexec /tmp/client "$@"\n' > "$client"
+  chmod +x "$client"
+}
+
+a_refused_command_never_disturbs_the_one_that_runs() {
+  run
+  expect "updates" succeeded
+  slow_restore
+  rm -f /tmp/restoring
+  /work/deploy.sh back <<< "go back" > /tmp/back.txt 2>&1 &
+  local running=$!
+  for _ in $(seq 200); do [ -e /tmp/restoring ] && break; sleep 0.1; done
+  for command in check "" ; do
+    run $command
+    expect "refuses" refused
+    expect "says why" says "another update is running"
+  done
+  status=0
+  wait $running || status=$?
+  output=$(cat /tmp/back.txt)
+  mv /tmp/client "$client"
+  expect "the first one finishes" succeeded
+  untouched_and_open
+}
+
+a_badly_typed_setting_is_named_and_never_shown() {
+  local line
+  for line in 'MAIL_PASSWORD=zebra walnut mango' 'MAIL_PASSWORD="zebra walnut' 'MAIL_PASSWORD="zebra\walnut"' 'DB_PASSWORD=zebra walnut'; do
+    cp /srv/app/.env "$app/.env"
+    sed -i "/^${line%%=*}=/d" "$app/.env"
+    sed -i "5i ${line//\\/\\\\}" "$app/.env"
+    for command in check ""; do
+      run $command
+      expect "refuses $line" refused
+      expect "names it: $line" says "${line%%=*} isn't typed correctly"
+      expect "never shows it: $line" bash -c '! grep -qE "zebra|walnut|mango" <<< "$1"' _ "$output"
+    done
+  done
+  cp -p /srv/app/.env "$app/.env"
+  untouched_and_open
+}
+
+a_line_without_a_name_is_never_shown() {
+  echo 'zebra walnut' >> "$app/.env"
+  run check
+  expect "refuses" refused
+  expect "says which line" says "line $(wc -l < "$app/.env") of .env"
+  expect "never shows it" says_not zebra
+}
+
+a_file_where_a_folder_comes_is_refused() {
+  rm -rf "$app/tests/Deploy" "$app/app/Exceptions/Identity"
+  push_commit 'mkdir -p public/one/two && echo new > public/one/two/three.txt && echo new > public/four'
+  echo mine > "$app/public/one"
+  mkdir "$app/public/four"
+  echo mine > "$app/public/four/mine.txt"
+  run check
+  expect "check refuses" refused
+  expect "names the file" says public/one
+  expect "names the folder" says public/four
+  run
+  expect "refuses" refused
+  rm -r "$app/public/one" "$app/public/four"
+  untouched_and_open
+}
+
+a_full_disk_stops_the_way_back_before_it_starts() {
+  run
+  expect "updates" succeeded
+  mv "$backups" /tmp/backups
+  ln -s /small "$backups"
+  ln -s /tmp/backups/*-update "$backups/"
+  run back <<< "go back"
+  expect "refuses" refused
+  expect "says why" says "free space"
+  expect "still runs the new code" runs_new
+  expect "is open" answers 401 /api/v1/profile
+  rm -rf "$backups" /small/*
+  mv /tmp/backups "$backups"
+  works_again_as_before
+}
+
+another_database_is_refused() {
+  mariadb --user=root -e "create database if not exists other; grant all on other.* to turnlog@localhost"
+  mariadb --user=root other < /srv/before.sql
+  sed -i 's/^DB_DATABASE=.*/DB_DATABASE=other/' "$app/.env"
+  run check
+  expect "check refuses" refused
+  expect "says why" says "DB_DATABASE isn't the database that the website uses"
+  run
+  expect "refuses" refused
+  cp -p /srv/app/.env "$app/.env"
   untouched_and_open
 }
 
@@ -583,7 +701,9 @@ for name in check_reads_and_changes_nothing check_names_the_settings_that_are_mi
   a_new_file_that_is_in_the_way_is_refused settings_for_another_database_are_refused \
   settings_of_the_database_are_never_shown a_failed_database_change_shows_no_record \
   back_on_a_full_disk_leaves_a_working_api_open back_from_an_app_that_does_not_work back_that_stops_while_it_restores \
-  a_lost_connection_during_the_backup_opens_it_again a_missing_lock_tool_is_named \
+  a_lost_connection_stops_nothing a_missing_lock_tool_is_named a_refused_command_never_disturbs_the_one_that_runs \
+  a_badly_typed_setting_is_named_and_never_shown a_line_without_a_name_is_never_shown a_file_where_a_folder_comes_is_refused \
+  a_full_disk_stops_the_way_back_before_it_starts another_database_is_refused \
   a_changed_file_is_refused a_full_disk_stops_before_any_change a_database_change_that_stops_halfway a_lost_record_keeps_it_closed \
   packages_that_fail two_at_once_are_refused only_three_backups_are_kept; do
   rehearse $name

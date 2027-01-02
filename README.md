@@ -295,7 +295,7 @@ Production has three commands:
 | `./deploy.sh` | Makes a backup, closes the API, updates it to `main`, counts the records and opens it again |
 | `./deploy.sh back` | Puts the last backup back. What was saved since then is lost |
 
-An update that fails halfway leaves the API closed until `./deploy.sh back`. No other update can start until then. The server keeps the backups of the last 3 updates, and of what the last 3 `back` replaced, in `turnlog-backups`, a private folder outside the website. They hold personal data, so delete them when they are no longer needed.
+An update that fails halfway leaves the API closed until `./deploy.sh back`. No other update can start until then. If the connection is lost, the work goes on, and `./deploy.sh check` shows how it ended. The server keeps the backups of the last 3 updates, and of what the last 3 `back` replaced, in `turnlog-backups`, a private folder outside the website. They hold personal data, so delete them when they are no longer needed.
 
 To rehearse all of it, with failures, on a pretend server in Docker:
 

@@ -15,6 +15,8 @@ unfinished=$backups/unfinished # Names the backup to put back, from the first ch
 logs=$backups                  # Private, because an error can hold a record.
 counted_tables="users social_accounts collections collection_items plays weekly_picks wishlists wishlist_items releases"
 
+locked=  # Only the command that has the lock may touch the folders it shares with others.
+log_writer=
 login=$(mktemp) # The database's password, for its own tools. Only this account can read it.
 database=
 
@@ -26,11 +28,20 @@ state=unchanged
 
 finish() {
   local code=$?
-  # The connection may be gone, and this must be done anyway.
   set +e
-  rm -rf "$login" "$backups/making" "$site/app.restoring"
-  [ "$code" = 0 ] && return
+  rm -f "$login"
+  if [ -n "$locked" ]; then
+    rm -rf "$backups/making" "$site/app.restoring"
+  fi
 
+  [ "$code" = 0 ] || explain_failure
+  if [ -n "$log_writer" ]; then
+    exec > /dev/null 2>&1
+    wait "$log_writer"
+  fi
+}
+
+explain_failure() {
   case "$state" in
     unchanged)
       echo "error: stopped. Nothing was changed." >&2
@@ -49,15 +60,46 @@ finish() {
   esac
 }
 trap finish EXIT
-trap 'exit 129' HUP INT TERM
-trap '' PIPE # Writing to a lost connection is then an ordinary error, which ends in finish.
+trap 'exit 143' INT TERM
+trap '' HUP PIPE # A lost connection stops nothing.
 
 fail() {
   echo "error: $1" >&2
   exit 1
 }
 
+# From here, all that is shown is also saved, and the work goes on when nobody can see it any more.
+start_log() {
+  mkdir -p "$backups"
+  chmod 700 "$backups"
+  exec > >(exec tee --output-error=warn-nopipe "$logs/last.log" 9>&-) 2>&1
+  log_writer=$!
+}
+
 # --- Settings -----------------------------------------------------------------
+
+# Names the first setting that can't be read, if there is one. Takes the app's folder.
+# The library's own error holds the value.
+badly_typed_setting() {
+  php -r '
+    require "$argv[1]/vendor/autoload.php";
+    $lines = preg_split("/\r\n|\n|\r/", file_get_contents("$argv[1]/.env"));
+    $good = [];
+    foreach (Dotenv\Parser\Lines::process($lines) as $entry) {
+        if (Dotenv\Parser\EntryParser::parse($entry)->error()->isEmpty()) {
+            $good += array_flip(explode("\n", $entry));
+        }
+    }
+    foreach ($lines as $index => $line) {
+        if (trim($line) === "" || trim($line)[0] === "#" || isset($good[$line])) {
+            continue;
+        }
+        $hasName = preg_match("/^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/", $line, $match);
+        echo $hasName ? $match[1] : "line ".($index + 1)." of .env", " isn\x27t typed correctly. Does the value need quotes?\n";
+        break;
+    }
+  ' "$1"
+}
 
 # Prints the names of the settings that are missing or wrong, one a line. Takes the app's folder.
 wrong_settings() {
@@ -100,6 +142,10 @@ wrong_settings() {
 
 # Saves the database login of an app's settings for the database's own tools. Sets $database.
 use_database_of() {
+  database=
+  local bad
+  bad=$(badly_typed_setting "$1")
+  [ -z "$bad" ] || return 0 # It's one of the problems.
   database=$(php -r '
     require "$argv[1]/vendor/autoload.php";
     $settings = Dotenv\Dotenv::createArrayBacked($argv[1])->load();
@@ -120,6 +166,20 @@ use_database_of() {
 # MariaDB's tools have two names, depending on the version.
 database_tool() {
   command -v "$1" || command -v "$2"
+}
+
+# The website keeps using the settings that were saved by the last update, whatever .env says now.
+# Prints yes, no, or unknown.
+is_database_of_website() {
+  php -r '
+    require "$argv[1]/vendor/autoload.php";
+    $file = "$argv[1]/bootstrap/cache/config.php";
+    if (! is_file($file)) {
+        exit("unknown");
+    }
+    $saved = (require $file)["database"];
+    echo $saved["connections"][$saved["default"]]["database"] === $argv[2] ? "yes" : "no";
+  ' "$app" "$database"
 }
 
 # Its errors can hold the login, so they aren't shown.
@@ -168,6 +228,27 @@ missing_migrations() {
     <(sql "select migration from migrations" | LC_ALL=C sort)
 }
 
+# --- Space --------------------------------------------------------------------
+
+# In KB, before they are made smaller.
+size_of_app() {
+  du -sk --exclude="$app/storage/logs" "$app" | cut -f1
+}
+
+size_of_backup() {
+  echo $(($(size_of_app) + $(sql "select coalesce(ceil(sum(data_length + index_length) / 1024), 0) from information_schema.tables where table_schema = database()")))
+}
+
+free_space() {
+  df -Pk "$([ -d "$backups" ] && echo "$backups" || echo "$HOME")/" | awk 'NR == 2 { print $4 }'
+}
+
+# The account can have a limit that only shows when something is written. Takes a new folder and a size.
+try_space() {
+  mkdir -p "$1"
+  head -c "$2K" /dev/zero > "$1/room" 2> /dev/null || fail "the server needs $(($2 / 1024 + 1)) MB more free space"
+}
+
 # --- Backups ------------------------------------------------------------------
 
 # Makes a whole copy, which gets its name only when it can be read back. Takes the reason: update or back. Sets $backup.
@@ -214,6 +295,26 @@ delete_old_backups() {
 
 # --- Checks -------------------------------------------------------------------
 
+# Files that Git doesn't know, where the update has a file or a folder. The other way round too.
+files_in_the_way() {
+  awk '
+    function parents(path, found,    count) {
+      while (sub("/[^/]*$", "", path)) found[++count] = path
+      return count
+    }
+    FILENAME == ARGV[1] {
+      new[$0]
+      for (i = parents($0, found); i > 0; i--) folder[found[i]]
+      next
+    }
+    {
+      blocked = ($0 in new) || ($0 in folder)
+      for (i = parents($0, found); i > 0; i--) blocked = blocked || (found[i] in new)
+      if (blocked) print $0 " is on the server, and the update has another one"
+    }
+  ' <(git -C "$app" ls-tree -r --name-only origin/main) <(git -C "$app" ls-files --others)
+}
+
 # Prints everything that stops an update, one a line.
 problems() {
   if [ -e "$unfinished" ]; then
@@ -226,14 +327,28 @@ problems() {
   done
   database_tool mariadb-dump mysqldump > /dev/null || echo "the server needs mariadb-dump"
 
-  wrong_settings "$app"
-  database_answers || echo "the database refuses the DB_ settings"
+  local bad
+  bad=$(badly_typed_setting "$app")
+  if [ -n "$bad" ]; then
+    echo "$bad"
+  else
+    wrong_settings "$app"
+    if ! database_answers; then
+      echo "the database refuses the DB_ settings"
+    else
+      if [ "$(is_database_of_website)" = no ]; then
+        echo "DB_DATABASE isn't the database that the website uses"
+      fi
+      local needed
+      needed=$(size_of_backup)
+      if [ "$(free_space)" -lt "$needed" ]; then
+        echo "the server needs $((needed / 1024 + 1)) MB of free space"
+      fi
+    fi
+  fi
 
   git -C "$app" status --porcelain --untracked-files=no | sed 's/^.. \(.*\)/\1 was changed on the server/'
-  comm -12 \
-    <(git -C "$app" ls-files --others | LC_ALL=C sort) \
-    <(git -C "$app" ls-tree -r --name-only origin/main | LC_ALL=C sort) \
-    | sed 's/$/ is on the server, and the update has another one/'
+  files_in_the_way
   git -C "$app" merge-base --is-ancestor HEAD origin/main || echo "the server has commits that main doesn't"
 
   php -r '
@@ -252,6 +367,7 @@ start() {
   # Released when this ends, however it ends.
   exec 9> "$HOME/.turnlog-update.lock"
   flock --nonblock 9 || fail "another update is running"
+  locked=yes
 
   # An earlier "back" was interrupted between its two last moves.
   if [ ! -e "$app" ] && [ -d "$site/app.replaced" ]; then
@@ -272,10 +388,14 @@ check() {
   if database_answers; then
     echo "Database: $(sql 'select version()'), $(missing_migrations | wc -l | tr -d ' ') changes to make"
     echo "Records: $(count_records | awk '{ printf "%s%s %s", separator, $2, $1 == "users" ? "accounts" : $1; separator = ", " }')"
+    echo "  The website uses this database: $(is_database_of_website)"
     echo "  $(sql "select count(*) from users where email <> convert(email using ascii)") with an address that can't get a code"
   fi
   echo "Size: $(du -sh "$app" | cut -f1). Free: $(df -Ph "$HOME" | awk 'NR == 2 { print $4 }'), which may not be this account's limit"
   echo "Backups: $(list_backups update | wc -l | tr -d ' ')"
+  if [ -s "$logs/last.log" ]; then
+    echo "Last time: $(tail -n 1 "$logs/last.log")"
+  fi
 
   local found
   found=$(problems)
@@ -299,7 +419,10 @@ update() {
     sed 's/^/  - /' <<< "$found" >&2
     fail "solve these first"
   fi
+  try_space "$backups/making" "$(size_of_backup)"
+  rm -rf "$backups/making"
 
+  start_log
   echo "--- close"
   state=closed
   php artisan down --retry=60
@@ -354,10 +477,14 @@ back() {
 
   # Everything comes from the backup, because the app that is there now may not work.
   mkdir "$site/app.restoring"
+  try_space "$site/app.restoring" "$(size_of_app)"
+  try_space "$backups/making" "$(($(size_of_app) + $(gzip -dc "$from/database.sql.gz" | wc -c) / 1024))"
+  rm -r "$site/app.restoring/room" "$backups/making"
   tar -xpzf "$from/app.tar.gz" -C "$site/app.restoring" --strip-components=1
   use_database_of "$site/app.restoring"
   database_answers || fail "the database refuses the settings of the backup"
 
+  start_log
   echo "--- close"
   if [ -e "$unfinished" ]; then
     state=changed
